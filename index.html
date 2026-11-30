@@ -1624,6 +1624,7 @@ let orderSubmissionInProgress = false;
 let returnSubmittedAndLocked = false;
 let returnSubmissionInProgress = false;
 let activeOrderSequence = 1;
+let activeOrderSequenceDate = "";
 let orderSequenceReady = false;
 let returnCart = [];
 let returnQuantityDrafts = new Map();
@@ -2568,13 +2569,22 @@ function isProductLockedForManagement(productId, requestKind = "order", requestT
     });
 }
 
-function formatRequestId(kind, type, sequence) {
+function formatOrderCycleDate(date = new Date()) {
+    const day = date.getDate();
+    const month = date.getMonth() + 1;
+    const year = String(date.getFullYear()).slice(-2);
+    return `${day}/${month}/${year}`;
+}
+
+function formatRequestId(kind, type, sequence, cycleDate = activeOrderSequenceDate) {
     const prefix = kind === "return"
         ? "RET"
         : type === "Customer Order" ? "CUST" : "SHOP";
-    return `${prefix}-${String(sequence).padStart(4, "0")}`;
+    const datePart = String(cycleDate || formatOrderCycleDate());
+    return `${prefix}-${datePart}-${String(sequence).padStart(3, "0")}`;
 }
 window.stockAppFormatRequestId = formatRequestId;
+window.stockAppGetOrderSequenceDate = () => activeOrderSequenceDate || formatOrderCycleDate();
 
 
 function isProductAlreadyInEitherCart(productId) {
@@ -4574,6 +4584,7 @@ window.stockAppApplyFirebaseData = function(data) {
         staffHistoryClearedAt = Number(data.settings.staffHistoryClearedAt || 0);
         adminHistoryClearedAt = Number(data.settings.adminHistoryClearedAt || 0);
         activeOrderSequence = Math.max(1, Number(data.settings.activeOrderSequence || 1));
+        activeOrderSequenceDate = String(data.settings.activeOrderSequenceDate || formatOrderCycleDate());
         legacyStaffHistoryMigrated = Boolean(data.settings.staffHistoryStorageMigrated);
         if (data.settings.netPopularity && typeof data.settings.netPopularity === "object") {
             popularityTotals = data.settings.netPopularity;
@@ -5307,15 +5318,19 @@ window.firebaseData = {
     const pendingOrders = [];
     const clearRunId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
     let nextSequence = 1;
+    let sequenceDateForClear = activeOrderSequenceDate;
     try {
       const settingsRef = doc(db, "appSettings", "history");
       nextSequence = await runTransaction(db, async transaction => {
         const snapshot = await transaction.get(settingsRef);
         const settings = snapshot.exists() ? snapshot.data() : {};
         const next = Math.max(1, Number(settings.activeOrderSequence || 1)) + 1;
-        transaction.set(settingsRef, {activeOrderSequence:next}, {merge:true});
+        const sequenceDate = String(settings.activeOrderSequenceDate || window.stockAppGetOrderSequenceDate());
+        sequenceDateForClear = sequenceDate;
+        transaction.set(settingsRef, {activeOrderSequence:next, activeOrderSequenceDate:sequenceDate}, {merge:true});
         return next;
       });
+      activeOrderSequenceDate = sequenceDateForClear;
       for (let start = 0; start < ordersToMove.length; start += 20) {
         const chunk = ordersToMove.slice(start, start + 20);
         const batch = writeBatch(db);
@@ -5333,7 +5348,7 @@ window.firebaseData = {
           if (pendingItems.length) {
             const updatedPending = {
               ...order,
-              id:window.stockAppFormatRequestId(order.kind, order.type, nextSequence),
+              id:window.stockAppFormatRequestId(order.kind, order.type, nextSequence, sequenceDateForClear),
               items:pendingItems
             };
             batch.set(doc(db, "orders", recordId), updatedPending);
