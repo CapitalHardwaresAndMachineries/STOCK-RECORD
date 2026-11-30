@@ -383,7 +383,7 @@ th { background: #f1f5f9; }
 
 .staff-history-row {
     display: grid;
-    grid-template-columns: 110px minmax(170px, 1.2fr) minmax(200px, 1.5fr) minmax(200px, 1.6fr) minmax(140px, 1fr) 70px minmax(160px, 1.2fr) 100px minmax(160px, 1fr);
+    grid-template-columns: 110px minmax(170px, 1.2fr) minmax(200px, 1.5fr) minmax(200px, 1.6fr) minmax(140px, 1fr) 70px minmax(160px, 1.2fr) 100px minmax(140px, 1fr) minmax(160px, 1fr);
     align-items: start;
     gap: 12px;
     padding: 9px 2px;
@@ -449,7 +449,7 @@ th { background: #f1f5f9; }
     }
 
     .staff-history-row {
-        min-width: 1400px;
+        min-width: 1550px;
     }
 }
 
@@ -1664,10 +1664,7 @@ let signedInIdentity = {uid:"", email:"", displayName:"", staffCode:""};
 
 function submitterLabel(record) {
     const name = String(record?.createdByName || record?.requestedByName || "").trim();
-    const code = String(record?.createdByCode || record?.requestedByCode || "").trim();
-    if (name && code) return `${name} (${code})`;
-    if (name) return name;
-    return String(record?.createdBy || record?.requestedByEmail || "—");
+    return name || "—";
 }
 
 function currentSubmitterFields() {
@@ -3553,16 +3550,32 @@ async function setDecision(orderId, productId, status) {
     }
 
     const previousStatus = item.status;
+    const previousApproval = {
+        approvedByName:item.approvedByName,
+        approvedByRole:item.approvedByRole,
+        approvedAt:item.approvedAt,
+        approvedAtValue:item.approvedAtValue
+    };
     item.status = status;
     const decisionAtValue = Date.now();
+    if (status === "Approved") {
+        item.approvedByName = String(signedInIdentity.displayName || "").trim();
+        item.approvedByRole = role === "coadmin" ? "Co-Admin" : "Admin";
+        item.approvedAt = formatDateTime12h(new Date(decisionAtValue));
+        item.approvedAtValue = decisionAtValue;
+    }
     try {
         await window.firebaseData.setOrder(order);
-        const decisionEvent = await window.firebaseData.recordOrderDecision(order, item, status, decisionAtValue);
+        const decisionEvent = await window.firebaseData.recordOrderDecision(order, item, status, decisionAtValue, signedInIdentity.displayName, role);
         orderHistory = [decisionEvent, ...orderHistory.filter(event => event.id !== decisionEvent.id)];
         historyPage = 1;
         renderOrderHistory();
     } catch (error) {
         item.status = previousStatus;
+        for (const [key, value] of Object.entries(previousApproval)) {
+            if (value === undefined) delete item[key];
+            else item[key] = value;
+        }
         console.error("Could not save order decision:", error);
         alert("Could not save the decision to Firebase. Check connection and rules, then try again.");
     }
@@ -4150,6 +4163,7 @@ function renderStaffOrderHistory() {
                 productName: item.name,
                 category: item.category,
                 qty: item.qty,
+                approvedByName: String(item.approvedByName || "").trim(),
                 quantityChanges: Array.isArray(item.quantityChanges) ? item.quantityChanges : [],
                 historyEventId:item.historyEventId || "",
                 kind:order.kind || "order",
@@ -4177,6 +4191,7 @@ function renderStaffOrderHistory() {
             <span>Quantity</span>
             <span>Order Type</span>
             <span>Status</span>
+            <span>Approved By</span>
             <span>Quantity Request</span>
         </div>
 
@@ -4213,6 +4228,7 @@ function renderStaffOrderHistory() {
                     ${item.customer !== "—" ? " · " + escapeHTML(item.customer) : ""}
                 </span>
                 <span class="staff-history-status">${escapeHTML(item.status)}</span>
+                <span>${escapeHTML(item.approvedByName || "—")}</span>
                 <span>${requestAction}</span>
             </div>
         `;
@@ -4283,6 +4299,8 @@ function getAdminOrderHistoryItems() {
                 createdBy: order.createdBy,
                 createdByName: order.createdByName || "",
                 createdByCode: order.createdByCode || "",
+                approvedByName: String(item.approvedByName || "").trim(),
+                approvedByRole: String(item.approvedByRole || "").trim(),
                 orderDate: order.date,
                 customer: order.customer,
                 productId: item.id,
@@ -4335,6 +4353,7 @@ function renderOrderHistory() {
                         <th>Date</th>
                         <th>Order ID</th>
                         <th>Submitted By</th>
+                        <th>Approved By</th>
                         <th>Product ID</th>
                         <th>Product Name</th>
                         <th>Category</th>
@@ -4350,6 +4369,7 @@ function renderOrderHistory() {
                             <td>${escapeHTML(formatDateTime12h(item.completedAtValue || item.completedAt))}</td>
                             <td>${escapeHTML(item.orderId)}</td>
                             <td>${escapeHTML(submitterLabel(item))}</td>
+                            <td>${escapeHTML(item.approvedByName || "—")}</td>
                             <td>${escapeHTML(item.productId)}</td>
                             <td>${escapeHTML(item.productName)}</td>
                             <td>${escapeHTML(item.category)}</td>
@@ -4429,6 +4449,7 @@ function downloadOrderHistoryExcel() {
         "Date",
         "Order ID",
         "Submitted By",
+        "Approved By",
         "Product ID",
         "Product Name",
         "Category",
@@ -4443,6 +4464,7 @@ function downloadOrderHistoryExcel() {
             <td>${escapeHTML(formatDateTime12h(item.completedAtValue || item.completedAt))}</td>
             <td>${escapeHTML(item.orderId)}</td>
             <td>${escapeHTML(submitterLabel(item))}</td>
+            <td>${escapeHTML(item.approvedByName || "—")}</td>
             <td>${escapeHTML(item.productId)}</td>
             <td>${escapeHTML(item.productName)}</td>
             <td>${escapeHTML(item.category)}</td>
@@ -4642,7 +4664,7 @@ window.stockAppSetRole = async function(assignedRole, email, profileData = {}, u
     restoreUserOrderDraft();
     const roleLabels = {admin: "Admin", coadmin: "Co-Admin", staff: "Staff"};
     document.getElementById("userIdentity").textContent =
-        `${roleLabels[assignedRole] || assignedRole}${signedInIdentity.displayName ? ` · ${signedInIdentity.displayName}${signedInIdentity.staffCode ? ` (${signedInIdentity.staffCode})` : ""}` : ""} · ${email || ""}`;
+        `${roleLabels[assignedRole] || assignedRole}${signedInIdentity.displayName ? ` · ${signedInIdentity.displayName}` : ""} · ${email || ""}`;
     document.getElementById("loginScreen").style.display = "none";
     document.getElementById("loadingScreen").style.display = "none";
     document.getElementById("stockApp").style.display = "block";
@@ -4943,6 +4965,8 @@ window.firebaseData = {
       createdByName: orderData.createdByName || "",
       createdByCode: orderData.createdByCode || "",
       createdByUid: orderData.createdByUid || "",
+      approvedByName: String(item.approvedByName || "").trim(),
+      approvedByRole: String(item.approvedByRole || "").trim(),
       productId: item.id,
       productName: item.name,
       category: item.category,
@@ -5009,6 +5033,8 @@ window.firebaseData = {
       createdByName: orderData.createdByName || "",
       createdByCode: orderData.createdByCode || "",
       createdByUid: orderData.createdByUid || "",
+      approvedByName: String(returnItem.approvedByName || "").trim(),
+      approvedByRole: String(returnItem.approvedByRole || "").trim(),
       productId: returnItem.id,
       productName: returnItem.name,
       category: returnItem.category,
@@ -5173,7 +5199,7 @@ window.firebaseData = {
     transaction.set(requestRef, approvedRequest);
     return {request:{...approvedRequest, id:requestId}, order:{...orderData, docId:requestData.orderRecordId}};
   }),
-  recordOrderDecision: async (order, item, status, decisionAtValue) => {
+  recordOrderDecision: async (order, item, status, decisionAtValue, decisionByName = "", decisionByRole = "") => {
     const recordId = order.recordId || order.docId || order.id;
     const eventId = `DEC-${recordId}-${item.id}-${decisionAtValue}-${Math.random().toString(36).slice(2, 7)}`;
     const event = {
@@ -5183,6 +5209,10 @@ window.firebaseData = {
       orderRecordId:recordId,
       movement:`Decision: ${status}`,
       status,
+      decisionByName:String(decisionByName || "").trim(),
+      decisionByRole:decisionByRole === "coadmin" ? "Co-Admin" : "Admin",
+      approvedByName:String(item.approvedByName || "").trim(),
+      approvedByRole:String(item.approvedByRole || "").trim(),
       type:order.type || "",
       customer:order.customer || "",
       createdBy:order.createdBy || "",
