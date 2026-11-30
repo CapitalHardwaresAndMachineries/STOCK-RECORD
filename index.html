@@ -246,6 +246,10 @@ th, td {
     padding: 9px;
     border-bottom: 1px solid #e5e7eb;
     text-align: left;
+    vertical-align: top;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: normal;
 }
 
 th { background: #f1f5f9; }
@@ -379,12 +383,22 @@ th { background: #f1f5f9; }
 
 .staff-history-row {
     display: grid;
-    grid-template-columns: 125px 105px minmax(170px, 1.3fr) minmax(220px, 1.7fr) 100px 70px minmax(130px, 1fr) 90px minmax(145px, 1fr);
-    align-items: center;
+    grid-template-columns: 110px minmax(170px, 1.2fr) minmax(200px, 1.5fr) minmax(200px, 1.6fr) minmax(140px, 1fr) 70px minmax(160px, 1.2fr) 100px minmax(160px, 1fr);
+    align-items: start;
     gap: 12px;
     padding: 9px 2px;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: normal;
     font-size: 12px;
+}
+
+.staff-history-row > span {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: normal;
 }
 
 .staff-history-changes {
@@ -398,6 +412,15 @@ th { background: #f1f5f9; }
     flex-direction: column;
     gap: 2px;
     white-space: normal;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.staff-history-order-cell strong,
+.staff-history-order-cell small {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: normal;
 }
 
 .staff-history-order-cell small {
@@ -426,7 +449,7 @@ th { background: #f1f5f9; }
     }
 
     .staff-history-row {
-        min-width: 1180px;
+        min-width: 1400px;
     }
 }
 
