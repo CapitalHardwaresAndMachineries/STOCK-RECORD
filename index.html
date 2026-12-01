@@ -260,6 +260,29 @@ th { background: #f1f5f9; }
     -webkit-overflow-scrolling: touch;
 }
 
+/* Wide order tables keep readable columns and scroll inside their own panel. */
+#management .table-wrap[data-category-key] > table {
+    width: max-content;
+    min-width: 1250px;
+    table-layout: auto;
+}
+
+#management .table-wrap[data-category-key] th,
+#management .table-wrap[data-category-key] td,
+#activityList .table-wrap th,
+#activityList .table-wrap td {
+    white-space: nowrap;
+    overflow-wrap: normal;
+    word-break: normal;
+    vertical-align: middle;
+}
+
+#activityList .table-wrap > table {
+    width: max-content;
+    min-width: 1400px;
+    table-layout: auto;
+}
+
 .badge {
     background: #fef3c7;
     color: #92400e;
