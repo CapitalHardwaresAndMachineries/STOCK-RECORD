@@ -1656,10 +1656,15 @@ const quantityChangeRequestBusy = new Set();
 let legacyStaffHistoryMigrated = false;
 let historyUnsubscribers = [];
 let historyDataReady = false;
-let historyInitialSnapshots = new Set();
 let historyLoadError = "";
-let historyFallbackTimer = null;
 let historyRefreshPromise = null;
+let historyMigrationPromise = null;
+let historyMovementBackfillDone = false;
+let historyPageLoading = false;
+let historyPageRows = [];
+let historyPendingRows = [];
+let historyCursorStack = [null];
+let historyHasNextPage = false;
 let popularityTotals = {};
 let popularityTotalsReady = false;
 let popularityMigrationPromise = null;
@@ -1944,16 +1949,15 @@ function showPage(id, button) {
     if (id === "management") renderManagement();
     if (id === "history") {
         renderOrderHistory();
-        refreshAdminOrderHistory();
+        historyPage = 1;
+        historyCursorStack = [null];
+        refreshAdminOrderHistory(true);
     }
     if (id === "staffhistory") renderStaffOrderHistory();
     if (id === "order") searchProducts();
     if (id === "returns") searchReturnProducts();
     if (id === "dashboard") updateDashboard();
 
-    if (id === "dashboard" || id === "history") {
-        window.setTimeout(startHistoryListeners, 0);
-    }
     if (id === "management" || id === "staffhistory") startQuantityChangeRequestListener();
     else stopQuantityChangeRequestListener();
     if (id !== "staffhistory" && staffHistoryUnsubscribe) {
@@ -3912,25 +3916,6 @@ function getPopularItemResults(category = "All Categories") {
     return results;
 }
 
-async function initializePopularityTotalsFromHistory() {
-    if (!["admin", "coadmin"].includes(role) || popularityTotalsReady || popularityMigrationPromise || !historyDataReady || historyLoadError) return;
-    popularityMigrationPromise = (async () => {
-        const totals = Object.fromEntries(
-            getPopularItemResults("All Categories").map(item => [item.id, item.count])
-        );
-        await window.firebaseData.savePopularityTotals(totals);
-        popularityTotals = totals;
-        popularityTotalsReady = true;
-        if (document.getElementById("dashboard")?.classList.contains("active")) updateDashboard();
-    })().catch(error => {
-        console.error("Could not preserve Most Ordered totals:", error);
-    }).finally(() => {
-        popularityMigrationPromise = null;
-    });
-    await popularityMigrationPromise;
-}
-
-
 function renderPopularItems(resetPage = false) {
 
     if (resetPage) {
@@ -4314,6 +4299,7 @@ function getAdminOrderHistoryItems() {
                 0;
             historyItems.push({
                 orderId: order.id,
+                orderRecordId: order.recordId || order.docId || order.id,
                 type: order.type,
                 movement: normalizedStatus === "completed"
                     ? (order.kind === "return" ? "Stock IN" : "Stock OUT")
@@ -4346,26 +4332,21 @@ function renderOrderHistory() {
 
     if (!historyDataReady) {
         document.getElementById("activityList").innerHTML = '<div class="empty">Loading order history…</div>';
+        document.getElementById("historyPreviousPage").disabled = true;
+        document.getElementById("historyNextPage").disabled = true;
         return;
     }
 
     if (historyLoadError) {
-        document.getElementById("activityList").innerHTML = `<div class="empty">Order history could not load from Firebase (${escapeHTML(historyLoadError)}). Check the Firestore rules for orderHistory, archivedOrders, and stockMovementHistory, then refresh.</div>`;
+        document.getElementById("activityList").innerHTML = `<div class="empty">Order history could not load from Firebase (${escapeHTML(historyLoadError)}). Check the Firestore rules for stockMovementHistory, orderHistory, and archivedOrders, then refresh.</div>`;
+        document.getElementById("historyPreviousPage").disabled = historyPage <= 1;
+        document.getElementById("historyNextPage").disabled = true;
         return;
     }
 
-    const historyItems = getAdminOrderHistoryItems();
-
-    const totalItems = historyItems.length;
-    const totalPages = Math.max(1, Math.ceil(totalItems / HISTORY_ITEMS_PER_PAGE));
-
-    historyPage = Math.max(1, Math.min(historyPage, totalPages));
-
-    const startIndex = (historyPage - 1) * HISTORY_ITEMS_PER_PAGE;
-    const visibleItems = historyItems.slice(
-        startIndex,
-        startIndex + HISTORY_ITEMS_PER_PAGE
-    );
+    const pendingItems = historyPage === 1 ? historyPendingRows : [];
+    const visibleItems = [...pendingItems, ...historyPageRows]
+        .sort((a,b) => Number(b.completedAtValue || 0) - Number(a.completedAtValue || 0));
 
     document.getElementById("activityList").innerHTML = visibleItems.length ? `
 
@@ -4408,32 +4389,106 @@ function renderOrderHistory() {
 
     ` : '<div class="empty">No order or stock movement history yet.</div>';
 
-    const showingFrom = totalItems === 0 ? 0 : startIndex + 1;
-    const showingTo = Math.min(startIndex + HISTORY_ITEMS_PER_PAGE, totalItems);
-
     document.getElementById("historyPageInfo").textContent =
-        `Page ${historyPage} of ${totalPages} · Showing ${showingFrom}-${showingTo} of ${totalItems}`;
+        `Page ${historyPage} · ${historyPageRows.length} completed movement(s)${historyPage === 1 && pendingItems.length ? ` · ${pendingItems.length} pending item(s)` : ""}`;
 
     document.getElementById("historyPreviousPage").disabled = historyPage <= 1;
-    document.getElementById("historyNextPage").disabled = historyPage >= totalPages;
+    document.getElementById("historyNextPage").disabled = !historyHasNextPage;
 
 }
 
-async function refreshAdminOrderHistory() {
+function getPendingAdminOrderHistoryItems() {
+    const pending = [];
+    orders.filter(order => Array.isArray(order.items)).forEach(order => {
+        order.items.forEach(item => {
+            if (String(item.status || "").toLowerCase() !== "pending") return;
+            pending.push({
+                orderId:order.id || order.recordId || order.docId,
+                orderRecordId:order.recordId || order.docId || order.id,
+                type:order.type || "",
+                movement:order.kind === "return" ? "Pending Return" : "Pending Order",
+                status:item.status,
+                createdBy:order.createdBy || "",
+                createdByName:order.createdByName || "",
+                approvedByName:"",
+                orderDate:order.date || "",
+                customer:order.customer || "",
+                productId:item.id,
+                productName:item.name || "",
+                category:item.category || "",
+                qty:Number(item.qty || 0),
+                completedAt:order.date || "",
+                completedAtValue:Number(item.createdAtValue || order.createdAtValue || Date.parse(order.date || "") || 0)
+            });
+        });
+    });
+    return pending.sort((a,b) => b.completedAtValue - a.completedAtValue);
+}
+
+async function ensureHistoryBackfilled() {
+    if (historyMigrationPromise) return historyMigrationPromise;
+    if (historyMovementBackfillDone) return [];
+    historyMigrationPromise = (async () => {
+        const settings = await window.firebaseData.getSettings();
+        if (settings.historyMovementBackfillV1 === true) {
+            historyMovementBackfillDone = true;
+            return [];
+        }
+
+        const sources = await window.firebaseData.getOrderHistorySourcesOnce();
+        orderHistory = sources.orderHistory;
+        archivedOrders = sources.archivedOrders;
+        stockMovementHistory = sources.stockMovementHistory;
+        const existingIds = new Set(stockMovementHistory.map(event => String(event.id || event.docId || "")));
+        const rows = getAdminOrderHistoryItems().filter(item => String(item.status || "").toLowerCase() === "completed");
+        const backfill = rows.map(item => {
+            const stableKey = [item.orderRecordId || item.orderId, item.productId, item.completedAtValue || 0, item.movement || ""].join("|");
+            const id = String(item.id || `LEGACY-${encodeURIComponent(stableKey)}`);
+            return {...item, id};
+        }).filter(item => !existingIds.has(item.id));
+
+        await window.firebaseData.backfillStockMovements(backfill);
+        await window.firebaseData.setSettings({historyMovementBackfillV1:true});
+        historyMovementBackfillDone = true;
+        if (!popularityTotalsReady) {
+            const totals = {};
+            rows.forEach(item => {
+                const productId = String(item.productId || "");
+                if (!productId) return;
+                const isIn = String(item.movement || "").toLowerCase().includes("in");
+                totals[productId] = Math.max(0, Number(totals[productId] || 0) + (isIn ? -1 : 1) * Number(item.qty || 0));
+            });
+            await window.firebaseData.savePopularityTotals(totals);
+            popularityTotals = totals;
+            popularityTotalsReady = true;
+        }
+        orderHistory = [];
+        archivedOrders = [];
+        stockMovementHistory = [];
+        return backfill;
+    })().finally(() => { historyMigrationPromise = null; });
+    return historyMigrationPromise;
+}
+
+async function refreshAdminOrderHistory(resetPage = false) {
     if (historyRefreshPromise) return historyRefreshPromise;
-    if (historyDataReady && !historyLoadError) return;
+    if (resetPage) {
+        historyPage = 1;
+        historyCursorStack = [null];
+        historyDataReady = false;
+        historyLoadError = "";
+    }
+    if (historyDataReady && !historyLoadError && !resetPage) return;
     historyRefreshPromise = (async () => {
         try {
-            const rows = await window.firebaseData.getOrderHistoryOnce();
-            orderHistory = rows.orderHistory;
-            archivedOrders = rows.archivedOrders;
-            stockMovementHistory = rows.stockMovementHistory;
-            historyInitialSnapshots = new Set(["orderHistory", "archivedOrders", "stockMovementHistory"]);
+            await ensureHistoryBackfilled();
+            historyPendingRows = getPendingAdminOrderHistoryItems();
+            const result = await window.firebaseData.getOrderHistoryPage(null, HISTORY_ITEMS_PER_PAGE);
+            historyPageRows = result.rows;
+            historyHasNextPage = result.hasNext;
+            historyCursorStack = [null, result.cursor];
             historyDataReady = true;
             historyLoadError = "";
-            if (historyFallbackTimer) clearTimeout(historyFallbackTimer);
-            historyFallbackTimer = null;
-            initializePopularityTotalsFromHistory();
             renderOrderHistory();
             updateDashboard();
         } catch (error) {
@@ -4449,19 +4504,28 @@ async function refreshAdminOrderHistory() {
 }
 
 
-function downloadOrderHistoryExcel() {
+async function downloadOrderHistoryExcel() {
 
     if (role !== "admin") {
         alert("Only Admin can download Order History.");
         return;
     }
 
-    if (!historyDataReady) {
-        alert("Order History is still loading. Wait a moment, then download it.");
+    const downloadButton = document.getElementById("downloadOrderHistoryButton");
+    if (downloadButton) downloadButton.disabled = true;
+    let historyItems = [];
+    try {
+        await ensureHistoryBackfilled();
+        const completedItems = await window.firebaseData.getAllStockMovementHistory();
+        historyItems = [...getPendingAdminOrderHistoryItems(), ...completedItems]
+            .sort((a,b) => Number(b.completedAtValue || 0) - Number(a.completedAtValue || 0));
+    } catch (error) {
+        console.error("Could not download all Order History pages:", error);
+        alert("Order History could not be downloaded. Check the Firestore rules and try again.");
+        if (downloadButton) downloadButton.disabled = false;
         return;
     }
-
-    const historyItems = getAdminOrderHistoryItems();
+    if (downloadButton) downloadButton.disabled = false;
 
     if (historyItems.length === 0) {
         alert("There are no Order History records to download.");
@@ -4570,12 +4634,17 @@ async function clearOrderHistory() {
         await window.firebaseData.savePopularityTotals(totalsToPreserve);
         popularityTotals = totalsToPreserve;
         popularityTotalsReady = true;
-        await ensureStaffHistoryLoaded();
         const result = await window.firebaseData.clearOrderHistory();
         orderHistory = [];
         archivedOrders = [];
         stockMovementHistory = [];
+        historyPageRows = [];
+        historyPendingRows = getPendingAdminOrderHistoryItems();
+        historyHasNextPage = false;
+        historyCursorStack = [null];
         historyPage = 1;
+        historyDataReady = true;
+        historyLoadError = "";
         renderOrderHistory();
         updateDashboard();
         alert(`Permanently deleted ${result.deleted} history record(s).`);
@@ -4589,11 +4658,31 @@ async function clearOrderHistory() {
 }
 
 
-function changeHistoryPage(direction) {
-
-    historyPage += direction;
+async function changeHistoryPage(direction) {
+    if (historyPageLoading) return;
+    const targetPage = historyPage + direction;
+    if (targetPage < 1 || (direction > 0 && !historyHasNextPage)) return;
+    const cursor = historyCursorStack[targetPage - 1] || null;
+    historyPage = targetPage;
+    historyPageLoading = true;
+    historyDataReady = false;
+    historyLoadError = "";
     renderOrderHistory();
-
+    try {
+        const result = await window.firebaseData.getOrderHistoryPage(cursor, HISTORY_ITEMS_PER_PAGE);
+        historyPageRows = result.rows;
+        historyHasNextPage = result.hasNext;
+        historyCursorStack[targetPage] = result.cursor;
+        historyDataReady = true;
+        renderOrderHistory();
+    } catch (error) {
+        console.error("Could not load this Order History page:", error);
+        historyLoadError = error.code || error.message || "read failed";
+        historyDataReady = true;
+        renderOrderHistory();
+    } finally {
+        historyPageLoading = false;
+    }
 }
 
 
@@ -4653,6 +4742,7 @@ window.stockAppApplyFirebaseData = function(data) {
         adminHistoryClearedAt = Number(data.settings.adminHistoryClearedAt || 0);
         activeOrderSequence = Math.max(1, Number(data.settings.activeOrderSequence || 1));
         activeOrderSequenceDate = String(data.settings.activeOrderSequenceDate || formatOrderCycleDate());
+        historyMovementBackfillDone = data.settings.historyMovementBackfillV1 === true;
         legacyStaffHistoryMigrated = Boolean(data.settings.staffHistoryStorageMigrated);
         if (data.settings.netPopularity && typeof data.settings.netPopularity === "object") {
             popularityTotals = data.settings.netPopularity;
@@ -4667,7 +4757,10 @@ window.stockAppApplyFirebaseData = function(data) {
     if (document.getElementById("stockApp").style.display !== "none") {
         if (document.getElementById("inventory")?.classList.contains("active")) renderInventory();
         if (document.getElementById("management")?.classList.contains("active")) renderManagement();
-        if (document.getElementById("history")?.classList.contains("active")) renderOrderHistory();
+        if (document.getElementById("history")?.classList.contains("active")) {
+            historyPendingRows = getPendingAdminOrderHistoryItems();
+            renderOrderHistory();
+        }
         if (document.getElementById("staffhistory")?.classList.contains("active")) renderStaffOrderHistory();
         if (document.getElementById("order")?.classList.contains("active")) searchProducts();
         if (document.getElementById("returns")?.classList.contains("active")) searchReturnProducts();
@@ -5253,7 +5346,7 @@ window.firebaseData = {
     const snapshot = await getDoc(doc(db, "appSettings", "history"));
     return snapshot.exists() ? snapshot.data() : {};
   },
-  getOrderHistoryOnce: async () => {
+  getOrderHistorySourcesOnce: async () => {
     const [ordersSnapshot, archivedSnapshot, movementsSnapshot] = await Promise.all([
       getDocs(collection(db, "orderHistory")),
       getDocs(collection(db, "archivedOrders")),
@@ -5265,6 +5358,40 @@ window.firebaseData = {
       archivedOrders:mapRows(archivedSnapshot),
       stockMovementHistory:mapRows(movementsSnapshot)
     };
+  },
+  getOrderHistoryPage: async (cursor = null, pageSize = 50) => {
+    const constraints = [orderBy("completedAtValue", "desc")];
+    if (cursor) constraints.push(startAfter(cursor));
+    constraints.push(limit(pageSize + 1));
+    const snapshot = await getDocs(query(collection(db, "stockMovementHistory"), ...constraints));
+    const pageDocs = snapshot.docs.slice(0, pageSize);
+    const mapRows = docs => docs.map(item => ({...item.data(), id:item.data().id || item.id, docId:item.id}));
+    return {
+      rows:mapRows(pageDocs),
+      hasNext:snapshot.docs.length > pageSize,
+      cursor:pageDocs.length ? pageDocs[pageDocs.length - 1] : null
+    };
+  },
+  getAllStockMovementHistory: async () => {
+    const rows = [];
+    let cursor = null;
+    while (true) {
+      const page = await window.firebaseData.getOrderHistoryPage(cursor, 500);
+      rows.push(...page.rows);
+      if (!page.hasNext || !page.cursor) return rows;
+      cursor = page.cursor;
+    }
+  },
+  backfillStockMovements: async rows => {
+    for (let offset = 0; offset < rows.length; offset += 400) {
+      const batch = writeBatch(db);
+      rows.slice(offset, offset + 400).forEach(row => {
+        const {docId, ...data} = row;
+        batch.set(doc(db, "stockMovementHistory", String(data.id)), data, {merge:true});
+      });
+      await batch.commit();
+    }
+    return rows.length;
   },
   getLegacyStaffOrders: async () => {
     const snapshots = await Promise.all([
@@ -5378,13 +5505,13 @@ window.firebaseData = {
   clearOrderHistory: async () => {
     let deleted = 0;
     for (const name of ["stockMovementHistory", "orderHistory", "archivedOrders"]) {
-      const snapshot = await getDocs(collection(db, name));
-      for (let offset = 0; offset < snapshot.docs.length; offset += 400) {
+      while (true) {
+        const snapshot = await getDocs(query(collection(db, name), limit(400)));
+        if (!snapshot.docs.length) break;
         const batch = writeBatch(db);
-        const chunk = snapshot.docs.slice(offset, offset + 400);
-        chunk.forEach(item => batch.delete(item.ref));
+        snapshot.docs.forEach(item => batch.delete(item.ref));
         await batch.commit();
-        deleted += chunk.length;
+        deleted += snapshot.docs.length;
       }
     }
     return {deleted};
@@ -5462,6 +5589,7 @@ function clearListeners() {
   archivedOrders = [];
   stockMovementHistory = [];
   legacyStaffHistoryMigrated = false;
+  historyMovementBackfillDone = false;
 }
 
 function listenCollection(name, callback) {
@@ -5483,66 +5611,14 @@ function listenCollection(name, callback) {
 function stopHistoryListeners() {
   historyUnsubscribers.forEach(stop => stop());
   historyUnsubscribers = [];
-  historyInitialSnapshots = new Set();
   historyDataReady = false;
   historyLoadError = "";
-  if (historyFallbackTimer) clearTimeout(historyFallbackTimer);
-  historyFallbackTimer = null;
-}
-
-function startHistoryListeners() {
-  if (historyUnsubscribers.length || !window.firebaseData) return;
-  historyLoadError = "";
-  const targets = ["orderHistory", "archivedOrders", "stockMovementHistory"];
-  historyFallbackTimer = window.setTimeout(async () => {
-    if (historyDataReady) return;
-    try {
-      const historyData = await window.firebaseData.getOrderHistoryOnce();
-      orderHistory = historyData.orderHistory;
-      archivedOrders = historyData.archivedOrders;
-      stockMovementHistory = historyData.stockMovementHistory;
-      historyInitialSnapshots = new Set(targets);
-      historyDataReady = true;
-      historyLoadError = "";
-      initializePopularityTotalsFromHistory();
-      if (document.getElementById("history")?.classList.contains("active")) renderOrderHistory();
-      if (document.getElementById("dashboard")?.classList.contains("active")) updateDashboard();
-    } catch (error) {
-      historyLoadError = error.code || error.message || "initial read timed out";
-      historyDataReady = true;
-      if (document.getElementById("history")?.classList.contains("active")) renderOrderHistory();
-    }
-  }, 10000);
-  targets.forEach(name => {
-    historyUnsubscribers.push(onSnapshot(collection(db, name), snapshot => {
-      if (historyLoadError.startsWith(`${name}:`)) historyLoadError = "";
-      historyInitialSnapshots.add(name);
-      const rows = snapshot.docs.map(item => ({...item.data(), id:item.data().id || item.id, docId:item.id}));
-      if (name === "orderHistory") orderHistory = rows;
-      if (name === "archivedOrders") archivedOrders = rows;
-      if (name === "stockMovementHistory") stockMovementHistory = rows;
-      historyDataReady = targets.every(target => historyInitialSnapshots.has(target));
-      if (historyDataReady) {
-        if (historyFallbackTimer) clearTimeout(historyFallbackTimer);
-        historyFallbackTimer = null;
-        initializePopularityTotalsFromHistory();
-        if (document.getElementById("history")?.classList.contains("active")) renderOrderHistory();
-        if (document.getElementById("dashboard")?.classList.contains("active")) updateDashboard();
-      }
-    }, error => {
-      console.error(`Could not load ${name}:`, error);
-      if (!historyDataReady) historyLoadError = `${name}: ${error.code || error.message || "read failed"}`;
-      historyInitialSnapshots.add(name);
-      historyDataReady = targets.every(target => historyInitialSnapshots.has(target));
-      if (historyDataReady && historyFallbackTimer) {
-        clearTimeout(historyFallbackTimer);
-        historyFallbackTimer = null;
-      }
-      if (document.getElementById("history")?.classList.contains("active")) {
-        if (historyDataReady) renderOrderHistory();
-      }
-    }));
-  });
+  historyPageRows = [];
+  historyPendingRows = [];
+  historyCursorStack = [null];
+  historyHasNextPage = false;
+  historyPageLoading = false;
+  historyPage = 1;
 }
 
 async function startWorkspace(user, role, profileData = {}) {
