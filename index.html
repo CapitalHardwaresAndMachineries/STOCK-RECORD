@@ -3438,8 +3438,15 @@ async function clearOrderManagement() {
     }
 
     const recordsToClear = dedupeOrders(orders);
+    const hasClearableItems = recordsToClear.some(order =>
+        (order.items || []).some(item => ["completed", "denied"].includes(String(item.status || "").toLowerCase()))
+    );
+    if (!hasClearableItems) {
+        alert("There are no completed stock movements or denied items to clear. Approved and Pending items remain in Order Management.");
+        return;
+    }
     const confirmed = confirm(
-        `Clear completed, approved, and denied order/return items from Order Management? Pending items will stay and move to the next order ID. Staff, Admin, and Co-Admin history will remain.`
+        `Clear only Completed (stocked out or stocked in) and Denied items from Order Management? Approved and Pending items will remain and move to the next order ID. Order History will remain.`
     );
     if (!confirmed) return;
 
@@ -3456,8 +3463,8 @@ async function clearOrderManagement() {
         const clearedIds = new Set(result.clearedOrders.map(orderRecordKey));
         const cleared = result.clearedOrders;
         orderHistory = [...orderHistory.filter(order => !clearedIds.has(orderRecordKey(order))), ...cleared];
-        orders = dedupeOrders(result.pendingOrders);
-        result.pendingOrders.forEach(order => {
+        orders = dedupeOrders(result.remainingOrders);
+        result.remainingOrders.forEach(order => {
             if (isStaffOrder(order)) {
                 const staffRecord = staffOrderHistory.find(item => orderRecordKey(item) === orderRecordKey(order));
                 if (staffRecord) staffOrderHistory = upsertOrder(staffOrderHistory, {...staffRecord, id:order.id});
@@ -3470,15 +3477,26 @@ async function clearOrderManagement() {
         updateDashboard();
         renderOrderHistory();
         renderStaffOrderHistory();
-        alert(`Cleared ${cleared.length} order/return record(s). ${orders.length} pending record(s) remain and their IDs have advanced. Cleared items remain in Order History.${auditSaved ? "" : " The clear completed, but its activity log could not be saved; check Firestore rules."}`);
+        alert(`Cleared ${cleared.length} completed or denied order/return record(s). ${orders.length} record(s) with Approved or Pending items remain and their IDs have advanced. Cleared items remain in Order History.${auditSaved ? "" : " The clear completed, but its activity log could not be saved; check Firestore rules."}`);
     } catch (error) {
         console.error("Could not clear Order Management:", error);
-        const clearedIds = new Set(error.clearedIds || []);
-        if (clearedIds.size) {
-            await saveHistoryClearAudit("order-management-clear");
-            const moved = recordsToClear.filter(order => clearedIds.has(orderRecordKey(order)));
-            orderHistory = [...orderHistory.filter(order => !clearedIds.has(orderRecordKey(order))), ...moved];
-            orders = orders.filter(order => !clearedIds.has(orderRecordKey(order)));
+        const partialCleared = Array.isArray(error.clearedOrders) ? error.clearedOrders : [];
+        const partialRemaining = Array.isArray(error.remainingOrders) ? error.remainingOrders : [];
+        const processedRecordIds = new Set(error.processedOrderIds || []);
+        if (processedRecordIds.size) {
+            if (partialCleared.length) await saveHistoryClearAudit("order-management-clear");
+            const partialHistoryIds = new Set(partialCleared.map(orderRecordKey));
+            orderHistory = [...orderHistory.filter(order => !partialHistoryIds.has(orderRecordKey(order))), ...partialCleared];
+            orders = dedupeOrders([
+                ...orders.filter(order => !processedRecordIds.has(String(orderRecordKey(order)))),
+                ...partialRemaining
+            ]);
+            partialRemaining.forEach(order => {
+                if (isStaffOrder(order)) {
+                    const staffRecord = staffOrderHistory.find(item => String(orderRecordKey(item)) === String(orderRecordKey(order)));
+                    if (staffRecord) staffOrderHistory = upsertOrder(staffOrderHistory, {...staffRecord, id:order.id});
+                }
+            });
             renderManagement();
             searchProducts();
             searchReturnProducts();
@@ -3486,8 +3504,8 @@ async function clearOrderManagement() {
             renderOrderHistory();
             renderStaffOrderHistory();
         }
-        alert(clearedIds.size
-            ? `Cleared ${clearedIds.size} record(s), but could not finish the clear. Some pending items may still need refresh. History is preserved; check Firebase and try again.`
+        alert(processedRecordIds.size
+            ? `Some records were processed before the clear stopped. Completed or denied items remain in Order History; Approved and Pending items remain in Order Management. Check Firebase and refresh to confirm the final state. ${error.message || ""}`
             : "Could not clear Order Management. Check Firestore rules and try again.");
     } finally {
         if (button) button.disabled = false;
@@ -5783,7 +5801,8 @@ window.firebaseData = {
   },
   clearOrdersAndAdvanceSequence: async ordersToMove => {
     const clearedOrders = [];
-    const pendingOrders = [];
+    const remainingOrders = [];
+    const processedOrderIds = [];
     const clearRunId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
     let nextSequence = 1;
     let sequenceDateForClear = activeOrderSequenceDate;
@@ -5802,35 +5821,44 @@ window.firebaseData = {
       for (let start = 0; start < ordersToMove.length; start += 20) {
         const chunk = ordersToMove.slice(start, start + 20);
         const batch = writeBatch(db);
+        const chunkClearedOrders = [];
+        const chunkRemainingOrders = [];
+        const chunkProcessedIds = [];
         chunk.forEach(order => {
           const recordId = order.docId || order.recordId || order.id;
-          const pendingItems = (order.items || []).filter(item => String(item.status || "").toLowerCase() === "pending");
-          const clearedItems = (order.items || []).filter(item => String(item.status || "").toLowerCase() !== "pending");
+          const retainedItems = (order.items || []).filter(item => !["completed", "denied"].includes(String(item.status || "").toLowerCase()));
+          const clearedItems = (order.items || []).filter(item => ["completed", "denied"].includes(String(item.status || "").toLowerCase()));
           if (clearedItems.length) {
-            const historyId = pendingItems.length ? `${recordId}-CLR-${clearRunId}` : recordId;
+            const historyId = retainedItems.length ? `${recordId}-CLR-${clearRunId}` : recordId;
             const historyOrder = {...order, recordId, docId:historyId, items:clearedItems};
             delete historyOrder.docId;
             batch.set(doc(db, "orderHistory", historyId), historyOrder);
-            clearedOrders.push({...historyOrder, docId:historyId});
+            chunkClearedOrders.push({...historyOrder, docId:historyId});
           }
-          if (pendingItems.length) {
-            const updatedPending = {
+          if (retainedItems.length) {
+            const updatedRemaining = {
               ...order,
               id:window.stockAppFormatRequestId(order.kind, order.type, nextSequence, sequenceDateForClear),
-              items:pendingItems
+              items:retainedItems
             };
-            batch.set(doc(db, "orders", recordId), updatedPending);
-            if (isStaffOrder(order)) batch.set(doc(db, "staffOrderHistory", recordId), {...order, id:updatedPending.id});
-            pendingOrders.push({...updatedPending, docId:recordId});
+            batch.set(doc(db, "orders", recordId), updatedRemaining);
+            if (isStaffOrder(order)) batch.set(doc(db, "staffOrderHistory", recordId), {...order, id:updatedRemaining.id});
+            chunkRemainingOrders.push({...updatedRemaining, docId:recordId});
           } else {
             batch.delete(doc(db, "orders", recordId));
           }
+          chunkProcessedIds.push(String(recordId));
         });
         await batch.commit();
+        clearedOrders.push(...chunkClearedOrders);
+        remainingOrders.push(...chunkRemainingOrders);
+        processedOrderIds.push(...chunkProcessedIds);
       }
-      return {clearedOrders, pendingOrders, nextSequence};
+      return {clearedOrders, remainingOrders, nextSequence};
     } catch (error) {
-      error.clearedIds = clearedOrders.map(order => order.docId || order.recordId || order.id);
+      error.clearedOrders = clearedOrders;
+      error.remainingOrders = remainingOrders;
+      error.processedOrderIds = processedOrderIds;
       throw error;
     }
   },
