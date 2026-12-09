@@ -3425,25 +3425,6 @@ async function resolveQuantityChangeRequest(requestId, decision) {
     }
 }
 
-function canClearOrderManagement() {
-    if (role !== "admin" && role !== "coadmin") return false;
-    const currentOrders = dedupeOrders(orders);
-    if (!currentOrders.length) return false;
-    return currentOrders.every(order =>
-        Array.isArray(order.items) && order.items.length > 0 &&
-        order.items.every(item => ["completed", "denied"].includes(String(item.status || "").toLowerCase()))
-    );
-}
-
-function updateClearManagementButton() {
-    const button = document.getElementById("clearManagementButton");
-    if (!button) return;
-    button.disabled = !canClearOrderManagement();
-    button.title = button.disabled
-        ? "Every item must be Completed or Denied before clearing."
-        : "Clear completed and denied items from Order Management.";
-}
-
 async function clearOrderManagement() {
 
     if (role !== "admin" && role !== "coadmin") {
@@ -3452,20 +3433,13 @@ async function clearOrderManagement() {
     }
 
     if (orders.length === 0) {
-        updateClearManagementButton();
         renderManagement();
-        return;
-    }
-
-    if (!canClearOrderManagement()) {
-        updateClearManagementButton();
-        alert("You can clear Order Management only when every item is Completed (stocked out or stocked in) or Denied. Pending and Approved items must be resolved first.");
         return;
     }
 
     const recordsToClear = dedupeOrders(orders);
     const confirmed = confirm(
-        `Clear all Completed and Denied order/return items from Order Management? Pending or Approved items prevent clearing. Cleared items remain in Order History, and the next order ID advances.`
+        `Clear completed, approved, and denied order/return items from Order Management? Pending items will stay and move to the next order ID. Staff, Admin, and Co-Admin history will remain.`
     );
     if (!confirmed) return;
 
@@ -3516,7 +3490,7 @@ async function clearOrderManagement() {
             ? `Cleared ${clearedIds.size} record(s), but could not finish the clear. Some pending items may still need refresh. History is preserved; check Firebase and try again.`
             : "Could not clear Order Management. Check Firestore rules and try again.");
     } finally {
-        updateClearManagementButton();
+        if (button) button.disabled = false;
     }
 
 }
@@ -3535,7 +3509,6 @@ function renderManagement() {
         ])
     );
     orders = dedupeOrders(orders);
-    updateClearManagementButton();
 
     const visibleOrders = orders.filter(order => {
         const isReturn = order.kind === "return";
