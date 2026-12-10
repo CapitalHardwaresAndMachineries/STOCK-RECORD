@@ -12,7 +12,6 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <title>Stock Management System</title>
-<script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 
 <style>
 * {
@@ -1598,6 +1597,42 @@ th { background: #f1f5f9; }
 
 <script>
 
+let xlsxLoaderPromise = null;
+function ensureXLSXLoaded() {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    if (!xlsxLoaderPromise) {
+        xlsxLoaderPromise = new Promise((resolve, reject) => {
+            const script = document.createElement("script");
+            let settled = false;
+            const fail = message => {
+                if (settled) return;
+                settled = true;
+                window.clearTimeout(timeoutId);
+                script.onload = null;
+                script.onerror = null;
+                script.remove();
+                xlsxLoaderPromise = null;
+                reject(new Error(message));
+            };
+            const timeoutId = window.setTimeout(() => {
+                fail("Excel support is taking too long to load. Check your connection and try again.");
+            }, 15000);
+            script.async = true;
+            script.src = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+            script.onload = () => {
+                if (!window.XLSX) return fail("Excel support did not start correctly. Try again.");
+                if (settled) return;
+                settled = true;
+                window.clearTimeout(timeoutId);
+                resolve(window.XLSX);
+            };
+            script.onerror = () => fail("Excel support could not load. Check your connection and try again.");
+            document.head.appendChild(script);
+        });
+    }
+    return xlsxLoaderPromise;
+}
+
 // ======================================
 // DEMO PRODUCT DATA
 // ======================================
@@ -2325,11 +2360,16 @@ function changeRequirementPage(direction) {
     loadRequirementPage(nextPage);
 }
 
-function downloadRequirementPage() {
+async function downloadRequirementPage() {
     if (role !== "admin") return alert("Only Admin can download Requirement results.");
     const page = requirementPages[requirementPageIndex];
     if (!page?.rows.length) return;
-    if (!window.XLSX) return alert("Excel download is not ready. Check your connection and try again.");
+    try {
+        await ensureXLSXLoaded();
+    } catch (error) {
+        alert(error.message || "Could not load Excel support.");
+        return;
+    }
     const rows = [
         ["Product ID", "Product Name", "Live Quantity", "Category"],
         ...page.rows.map(product => [product.id, product.name, Number(product.stock) || 0, product.category])
@@ -2398,6 +2438,7 @@ function showSelectedInventoryFile() {
 }
 
 async function readInventoryWorkbook(file) {
+    await ensureXLSXLoaded();
     const workbook = window.XLSX.read(await file.arrayBuffer(), {type:"array", cellText:true});
     const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
     if (!firstSheet) throw new Error("The workbook has no worksheets.");
@@ -2464,17 +2505,13 @@ async function updateInventoryFromFile() {
         status.textContent = "Choose an Excel file first.";
         return;
     }
-    if (!window.XLSX) {
-        status.textContent = "The Excel reader did not load. Check your connection and refresh the page.";
-        return;
-    }
-
     productUpdateBusy = true;
     updateButton.disabled = true;
     document.getElementById("downloadCurrentStockButton").disabled = true;
     document.getElementById("productImportFile").disabled = true;
     try {
-        status.textContent = "Checking workbook…";
+        status.textContent = "Loading Excel tools and checking workbook…";
+        await ensureXLSXLoaded();
         const incomingProducts = await readInventoryWorkbook(file);
         const currentCount = catalogProducts.length;
         const catalogById = new Map(catalogProducts.map(product => [String(product.id), product]));
@@ -2535,12 +2572,10 @@ async function downloadCurrentStock() {
         status.textContent = "The product catalogue is still loading. Wait a moment and try again.";
         return;
     }
-    if (!window.XLSX) {
-        status.textContent = "The Excel writer did not load. Check your connection and refresh the page.";
-        return;
-    }
-    status.textContent = "Downloading current stock from Firebase…";
+    status.textContent = "Loading Excel tools…";
     try {
+        await ensureXLSXLoaded();
+        status.textContent = "Downloading current stock from Firebase…";
         const stockRows = await window.firebaseData.getAllProductStocks();
         const stockById = new Map(stockRows.map(product => [String(product.id), Number(product.stock) || 0]));
         const rows = [
@@ -4040,13 +4075,15 @@ function renderPopularItems(resetPage = false) {
 }
 
 
-function downloadPopularItems() {
+async function downloadPopularItems() {
     if (role !== "admin") {
         alert("Only Admin can download Most Ordered Items.");
         return;
     }
-    if (!window.XLSX) {
-        alert("The Excel writer did not load. Check your connection and refresh the page.");
+    try {
+        await ensureXLSXLoaded();
+    } catch (error) {
+        alert(error.message || "Could not load Excel support.");
         return;
     }
 
@@ -4931,7 +4968,7 @@ window.firebaseStartupTimer = window.setTimeout(() => {
   if (!window.firebaseAuthReady) {
     window.stockAppShowLogin("Firebase is taking too long to start. Refresh the page and check your connection.");
   }
-}, 12000);
+}, 30000);
 document.getElementById("loginDesignForm").addEventListener("submit", function(event) {
   event.preventDefault();
   if (window.location.protocol === "file:") {
@@ -5012,7 +5049,7 @@ const auth = initializeAuth(firebaseApp, { persistence: browserLocalPersistence,
 const db = getFirestore(firebaseApp);
 let unsubscribeData = [];
 let signOutMessage = "";
-const IDLE_LOGOUT_MS = 24 * 60 * 60 * 1000;
+const IDLE_LOGOUT_MS = 5 * 60 * 60 * 1000;
 let idleLogoutTimer = null;
 let idleTrackedUid = "";
 let lastUserActivityAt = Date.now();
