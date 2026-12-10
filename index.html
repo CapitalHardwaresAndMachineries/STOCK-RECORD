@@ -682,7 +682,6 @@ th { background: #f1f5f9; }
 
 .history-search-controls button { min-width: 95px; }
 
-.clear-audit-table { min-width: 620px; }
 
 .history-pagination {
     display: flex;
@@ -1175,12 +1174,7 @@ th { background: #f1f5f9; }
     <button onclick="showPage('history',this)">
         📦 Order History
     </button>
-
-    <button data-admin-only="true" onclick="showPage('clearAudit',this)">
-        🕘 Activity History
-    </button>
-
-    <button onclick="showPage('staffhistory',this)">
+<button onclick="showPage('staffhistory',this)">
         🧾 My Order History
     </button>
 
@@ -1580,19 +1574,6 @@ th { background: #f1f5f9; }
 
 </section>
 
-<!-- ACTIVITY HISTORY: sign-ins and clear actions only -->
-<section id="clearAudit" class="page" data-admin-only="true">
-    <h2>Activity History</h2>
-    <div class="card">
-        <div id="clearAuditList" class="table-wrap">Open this page to load recent activity.</div>
-        <div class="history-pagination">
-            <button id="clearAuditPreviousPage" onclick="changeClearAuditPage(-1)">Previous</button>
-            <span id="clearAuditPageInfo" class="history-page-info">Page 1</span>
-            <button id="clearAuditNextPage" onclick="changeClearAuditPage(1)">Next</button>
-        </div>
-    </div>
-</section>
-
 <!-- STAFF ORDER HISTORY -->
 
 <section id="staffhistory" class="page">
@@ -1871,12 +1852,6 @@ let historyPage = 1;
 let historySearchCache = null;
 let historySearchResults = [];
 let historySearchActive = false;
-let clearAuditPage = 1;
-let clearAuditCursorStack = [null];
-let clearAuditPageRows = [];
-let clearAuditHasNextPage = false;
-let clearAuditLoading = false;
-let clearAuditLoadError = "";
 
 
 // ======================================
@@ -1979,13 +1954,7 @@ function showPage(id, button) {
         alert("Only Admin can access Requirements.");
         return;
     }
-
-    if (id === "clearAudit" && role !== "admin") {
-        alert("Only Admin can access Activity History.");
-        return;
-    }
-
-    if (previousPageId && previousPageId !== id) resetPageSearch(previousPageId);
+if (previousPageId && previousPageId !== id) resetPageSearch(previousPageId);
 
     document.querySelectorAll(".page").forEach(p =>
         p.classList.remove("active")
@@ -2014,7 +1983,6 @@ function showPage(id, button) {
         renderOrderHistory();
         refreshAdminOrderHistory(true);
     }
-    if (id === "clearAudit") refreshClearAudit(true);
     if (id === "staffhistory") renderStaffOrderHistory();
     if (id === "order") searchProducts();
     if (id === "returns") searchReturnProducts();
@@ -3459,7 +3427,6 @@ async function clearOrderManagement() {
     if (button) button.disabled = true;
     try {
         const result = await window.firebaseData.clearOrdersAndAdvanceSequence(recordsToClear);
-        const auditSaved = await saveHistoryClearAudit("order-management-clear");
         const clearedIds = new Set(result.clearedOrders.map(orderRecordKey));
         const cleared = result.clearedOrders;
         orderHistory = [...orderHistory.filter(order => !clearedIds.has(orderRecordKey(order))), ...cleared];
@@ -3477,14 +3444,13 @@ async function clearOrderManagement() {
         updateDashboard();
         renderOrderHistory();
         renderStaffOrderHistory();
-        alert(`Cleared ${cleared.length} completed or denied order/return record(s). ${orders.length} record(s) with Approved or Pending items remain and their IDs have advanced. Cleared items remain in Order History.${auditSaved ? "" : " The clear completed, but its activity log could not be saved; check Firestore rules."}`);
+        alert(`Cleared ${cleared.length} completed or denied order/return record(s). ${orders.length} record(s) with Approved or Pending items remain and their IDs have advanced. Cleared items remain in Order History.`);
     } catch (error) {
         console.error("Could not clear Order Management:", error);
         const partialCleared = Array.isArray(error.clearedOrders) ? error.clearedOrders : [];
         const partialRemaining = Array.isArray(error.remainingOrders) ? error.remainingOrders : [];
         const processedRecordIds = new Set(error.processedOrderIds || []);
         if (processedRecordIds.size) {
-            if (partialCleared.length) await saveHistoryClearAudit("order-management-clear");
             const partialHistoryIds = new Set(partialCleared.map(orderRecordKey));
             orderHistory = [...orderHistory.filter(order => !partialHistoryIds.has(orderRecordKey(order))), ...partialCleared];
             orders = dedupeOrders([
@@ -4336,10 +4302,9 @@ async function clearStaffOrderHistory() {
     try {
         await ensureStaffHistoryLoaded();
         const result = await window.firebaseData.clearStaffHistory();
-        const auditSaved = await saveHistoryClearAudit("staff-history-clear");
         staffOrderHistory = result.remaining;
         renderStaffOrderHistory();
-        alert(`Deleted ${result.deleted} completed or denied item record(s). Pending and approved items remain.${auditSaved ? "" : " The clear completed, but its activity log could not be saved; check Firestore rules."}`);
+        alert(`Deleted ${result.deleted} completed or denied item record(s). Pending and approved items remain.`);
     } catch (error) {
         console.error("Could not permanently clear staff history:", error);
         alert("Could not clear staff history. Check Firestore rules and try again.");
@@ -4544,86 +4509,6 @@ async function searchOrderHistory() {
     } finally {
         if (button) button.disabled = false;
     }
-}
-
-async function saveHistoryClearAudit(action) {
-    try {
-        await window.firebaseData.recordHistoryClear({
-            action,
-            actorName:signedInIdentity.displayName,
-            actorRole:role
-        });
-        return true;
-    } catch (error) {
-        console.error("Could not save the history clear audit event:", error);
-        return false;
-    }
-}
-
-function renderClearAudit() {
-    const container = document.getElementById("clearAuditList");
-    if (!container) return;
-    if (clearAuditLoading) {
-        container.innerHTML = '<div class="empty">Loading Activity History…</div>';
-    } else if (clearAuditLoadError) {
-        container.innerHTML = '<div class="empty">Activity History could not load. Check Firestore rules and try again.</div>';
-    } else if (!clearAuditPageRows.length) {
-        container.innerHTML = '<div class="empty">No activity recorded yet.</div>';
-    } else {
-        const actionLabels = {
-            "user-login":"Signed in",
-            "staff-history-clear":"Cleared Staff Order History",
-            "admin-history-clear":"Cleared shared Order History",
-            "order-management-clear":"Cleared Order Management"
-        };
-        container.innerHTML = `<table class="clear-audit-table"><thead><tr><th>Date and Time</th><th>User</th><th>Role</th><th>Activity</th></tr></thead><tbody>${clearAuditPageRows.map(event => `
-            <tr>
-                <td>${escapeHTML(formatClearAuditDate(event))}</td>
-                <td>${escapeHTML(event.actorName || event.actorEmail || "—")}</td>
-                <td>${escapeHTML(event.actorRole === "coadmin" ? "Co-Admin" : event.actorRole === "admin" ? "Admin" : "Staff")}</td>
-                <td>${escapeHTML(actionLabels[event.action] || "Activity recorded")}</td>
-            </tr>
-        `).join("")}</tbody></table>`;
-    }
-    document.getElementById("clearAuditPageInfo").textContent = `Page ${clearAuditPage}`;
-    document.getElementById("clearAuditPreviousPage").disabled = clearAuditLoading || clearAuditPage <= 1;
-    document.getElementById("clearAuditNextPage").disabled = clearAuditLoading || !clearAuditHasNextPage;
-}
-
-function formatClearAuditDate(event) {
-    const serverDate = event?.createdAtServer?.toDate ? event.createdAtServer.toDate() : null;
-    return formatDateTime12h(serverDate || event?.createdAt || new Date());
-}
-
-async function refreshClearAudit(reset = false) {
-    if (role !== "admin") return;
-    if (reset) {
-        clearAuditPage = 1;
-        clearAuditCursorStack = [null];
-        clearAuditLoadError = "";
-    }
-    clearAuditLoading = true;
-    renderClearAudit();
-    try {
-        const result = await window.firebaseData.getHistoryClearAuditPage(clearAuditCursorStack[clearAuditPage - 1] || null, 50);
-        clearAuditPageRows = result.rows;
-        clearAuditHasNextPage = result.hasNext;
-        clearAuditCursorStack[clearAuditPage] = result.cursor;
-        clearAuditLoadError = "";
-    } catch (error) {
-        console.error("Could not load history clear log:", error);
-        clearAuditLoadError = error.code || error.message || "read failed";
-    } finally {
-        clearAuditLoading = false;
-        renderClearAudit();
-    }
-}
-
-async function changeClearAuditPage(direction) {
-    const targetPage = clearAuditPage + direction;
-    if (clearAuditLoading || targetPage < 1 || (direction > 0 && !clearAuditHasNextPage)) return;
-    clearAuditPage = targetPage;
-    await refreshClearAudit(false);
 }
 
 function getPendingAdminOrderHistoryItems() {
@@ -4864,7 +4749,6 @@ async function clearOrderHistory() {
         popularityTotals = totalsToPreserve;
         popularityTotalsReady = true;
         const result = await window.firebaseData.clearOrderHistory();
-        const auditSaved = await saveHistoryClearAudit("admin-history-clear");
         orderHistory = [];
         archivedOrders = [];
         stockMovementHistory = [];
@@ -4882,7 +4766,7 @@ async function clearOrderHistory() {
         historyLoadError = "";
         renderOrderHistory();
         updateDashboard();
-        alert(`Permanently deleted ${result.deleted} history record(s).${auditSaved ? "" : " The clear completed, but its activity log could not be saved; check Firestore rules."}`);
+        alert(`Permanently deleted ${result.deleted} history record(s).`);
     } catch (error) {
         console.error("Could not permanently clear Order History:", error);
         alert("Could not permanently clear Order History. Check Firestore rules and try again.");
@@ -5108,7 +4992,7 @@ setInterval(() => {
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js";
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js";
+import { initializeAuth, browserLocalPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js";
 import {
   getFirestore, collection, doc, getDoc, getDocs, onSnapshot, runTransaction, setDoc, writeBatch, serverTimestamp,
   query, where, documentId, getAggregateFromServer, count, sum, orderBy, startAfter, limit
@@ -5124,9 +5008,8 @@ const firebaseConfig = {
 };
 
 const firebaseApp = initializeApp(firebaseConfig);
-const auth = getAuth(firebaseApp);
+const auth = initializeAuth(firebaseApp, { persistence: browserLocalPersistence, popupRedirectResolver: undefined });
 const db = getFirestore(firebaseApp);
-let requestedLoginAuditEmail = "";
 let unsubscribeData = [];
 let signOutMessage = "";
 const IDLE_LOGOUT_MS = 24 * 60 * 60 * 1000;
@@ -5224,13 +5107,7 @@ function makeMovementEventId(prefix) {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-window.firebaseSignIn = (email, password) => {
-  requestedLoginAuditEmail = String(email || "").trim().toLowerCase();
-  return signInWithEmailAndPassword(auth, email, password).catch(error => {
-    requestedLoginAuditEmail = "";
-    throw error;
-  });
-};
+window.firebaseSignIn = (email, password) => signInWithEmailAndPassword(auth, email, password);
 window.firebaseSignOut = async () => {
   stopIdleLogoutTimer();
   if (auth.currentUser) clearSavedActivity(auth.currentUser.uid);
@@ -5595,35 +5472,6 @@ window.firebaseData = {
   getSettings: async () => {
     const snapshot = await getDoc(doc(db, "appSettings", "history"));
     return snapshot.exists() ? snapshot.data() : {};
-  },
-  recordHistoryClear: async ({action, actorName, actorRole}) => {
-    const user = auth.currentUser;
-    if (!user) throw new Error("Sign in again before recording the history clear.");
-    const auditRef = doc(collection(db, "historyClearAudit"));
-    const createdAtValue = Date.now();
-    const event = {
-      action:String(action || ""),
-      actorUid:user.uid,
-      actorName:String(actorName || "").trim().slice(0, 60),
-      actorEmail:String(user.email || "").trim().slice(0, 254),
-      actorRole:String(actorRole || ""),
-      createdAt:window.formatDateTime12h(new Date(createdAtValue)),
-      createdAtServer:serverTimestamp()
-    };
-    await setDoc(auditRef, event);
-    return {...event, id:auditRef.id};
-  },
-  getHistoryClearAuditPage: async (cursor = null, pageSize = 50) => {
-    const constraints = [orderBy("createdAtServer", "desc")];
-    if (cursor) constraints.push(startAfter(cursor));
-    constraints.push(limit(pageSize + 1));
-    const snapshot = await getDocs(query(collection(db, "historyClearAudit"), ...constraints));
-    const pageDocs = snapshot.docs.slice(0, pageSize);
-    return {
-      rows:pageDocs.map(item => ({...item.data(), id:item.id})),
-      hasNext:snapshot.docs.length > pageSize,
-      cursor:pageDocs.length ? pageDocs[pageDocs.length - 1] : null
-    };
   },
   getOrderHistorySourcesOnce: async () => {
     const [ordersSnapshot, archivedSnapshot, movementsSnapshot] = await Promise.all([
@@ -6011,26 +5859,13 @@ onAuthStateChanged(auth, async user => {
       ? String(profileData.role || "").toLowerCase().replace(/[^a-z]/g, "")
       : "";
     if (!["admin", "coadmin", "staff"].includes(role)) {
-      requestedLoginAuditEmail = "";
       signOutMessage = "This account has no assigned role. Ask your Firebase administrator to add a users/UID profile with role admin, coadmin, or staff.";
       await signOut(auth);
       return;
     }
-    const signedInEmail = String(user.email || "").trim().toLowerCase();
-    if (requestedLoginAuditEmail && requestedLoginAuditEmail === signedInEmail) {
-      requestedLoginAuditEmail = "";
-      window.firebaseData.recordHistoryClear({
-        action:"user-login",
-        actorName:String(profileData.displayName || "").trim(),
-        actorRole:role
-      }).catch(error => console.error("Could not record user sign-in activity:", error));
-    }
     await startWorkspace(user, role, profileData);
   } catch (error) {
-    if (user && requestedLoginAuditEmail === String(user.email || "").trim().toLowerCase()) {
-      requestedLoginAuditEmail = "";
-    }
-    console.error("Could not load Firebase user profile:", error);
+console.error("Could not load Firebase user profile:", error);
     if (String(error.message || "").includes("GitHub product catalogue")) {
       signOutMessage = error.message;
       await signOut(auth);
