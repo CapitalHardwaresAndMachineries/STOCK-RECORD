@@ -2277,7 +2277,7 @@
     },
     {
       "id": "0456",
-      "name": "Nipple 20mm 3inch",
+      "name": "NRV 100mm Black",
       "category": "G.I Fitting"
     },
     {
@@ -2307,12 +2307,12 @@
     },
     {
       "id": "0462",
-      "name": "Nipple 25mm 11½inch",
+      "name": "NRV 20mm brass (horizontal)",
       "category": "G.I Fitting"
     },
     {
       "id": "0463",
-      "name": "Nipple 25mm 13½inch",
+      "name": "Nipple 25mm 14inch",
       "category": "G.I Fitting"
     },
     {
@@ -2402,7 +2402,7 @@
     },
     {
       "id": "0481",
-      "name": "Nipple 50mm 2.5inch",
+      "name": "NRV 25mm brass (vertical)",
       "category": "G.I Fitting"
     },
     {
@@ -2437,57 +2437,57 @@
     },
     {
       "id": "0488",
-      "name": "NRV 100mm brass",
+      "name": "NRV 100mm brass (vertical)",
       "category": "Pipe & Accessory"
     },
     {
       "id": "0489",
-      "name": "NRV 80mm brass",
+      "name": "NRV 80mm brass (vertical)",
       "category": "Pipe & Accessory"
     },
     {
       "id": "0490",
-      "name": "NRV 65mm brass",
+      "name": "NRV 65mm brass  (vertical)",
       "category": "Pipe & Accessory"
     },
     {
       "id": "0491",
-      "name": "NRV 50mm brass",
+      "name": "NRV 50mm brass (vertical)",
       "category": "Pipe & Accessory"
     },
     {
       "id": "0492",
-      "name": "NRV 40mm brass",
+      "name": "NRV 40mm brass (vertical)",
       "category": "Pipe & Accessory"
     },
     {
       "id": "0493",
-      "name": "NRV 32mm brass",
+      "name": "NRV 32mm brass (vertical)",
       "category": "Pipe & Accessory"
     },
     {
       "id": "0494",
-      "name": "NRV 25mm brass",
+      "name": "NRV 25mm brass (horizontal)",
       "category": "Pipe & Accessory"
     },
     {
       "id": "0495",
-      "name": "NRV 20mm brass",
+      "name": "NRV 20mm brass (vertical)",
       "category": "Pipe & Accessory"
     },
     {
       "id": "0496",
-      "name": "NRV 100mm black",
+      "name": "NRV 65mm brass (horizontal)",
       "category": "Pipe & Accessory"
     },
     {
       "id": "0497",
-      "name": "NRV 80mm black",
+      "name": "NRV 50mm brass (horizontal)",
       "category": "Pipe & Accessory"
     },
     {
       "id": "0498",
-      "name": "NRV 65mm black",
+      "name": "NRV 32mm brass (horizontal)",
       "category": "Pipe & Accessory"
     },
     {
@@ -4137,7 +4137,7 @@
     },
     {
       "id": "0828",
-      "name": "Adjustable Ramers",
+      "name": "Replace Tur 3",
       "category": "Drill Bit"
     },
     {
@@ -4172,7 +4172,7 @@
     },
     {
       "id": "0835",
-      "name": "Hammer Bit  Miranda 25mm",
+      "name": "Hammer Bit  Makita 25x540mm",
       "category": "Drill Bit"
     },
     {
@@ -4442,7 +4442,7 @@
     },
     {
       "id": "0889",
-      "name": "Miranda HSS Blank Bit 9.53 x 76.20 mm (10N)",
+      "name": "Lathe Machine Bit 9.53 x 76.20 mm (10N)",
       "category": "Drill Bit"
     },
     {
@@ -10497,7 +10497,7 @@
     },
     {
       "id": "2100",
-      "name": "Armature  Kenbo Ignition Coil",
+      "name": "Ignition Coil Kenbo",
       "category": "Power Tools & Accessory"
     },
     {
@@ -10807,7 +10807,7 @@
     },
     {
       "id": "2162",
-      "name": "Painter Pen Gun",
+      "name": "Painter Pen Gun AB-19",
       "category": "Power Tools & Accessory"
     },
     {
@@ -13857,27 +13857,27 @@
     },
     {
       "id": "2772",
-      "name": "Google Glider Welding",
+      "name": "Glider Type Welding Google",
       "category": "Safety Equipments"
     },
     {
       "id": "2773",
-      "name": "Google Net Cup",
+      "name": "Net Cup  Welding Google",
       "category": "Safety Equipments"
     },
     {
       "id": "2774",
-      "name": "Google Safety Transparent",
+      "name": "Safety Transparent Google",
       "category": "Safety Equipments"
     },
     {
       "id": "2775",
-      "name": "Google Welding  Industrial",
+      "name": "Industrial Type  Welding Google (green rubber)",
       "category": "Safety Equipments"
     },
     {
       "id": "2776",
-      "name": "Google Welding  Simple",
+      "name": "Simple Welding Google ESAB",
       "category": "Safety Equipments"
     },
     {
@@ -14107,7 +14107,7 @@
     },
     {
       "id": "2822",
-      "name": "Lathe Machine Bit  3/8 Inch",
+      "name": "Replace Tur 1",
       "category": "Miscellaneous Item"
     },
     {
@@ -14252,7 +14252,7 @@
     },
     {
       "id": "2851",
-      "name": "Respirator Dust",
+      "name": "Replace Tur 2",
       "category": "Miscellaneous Item"
     },
     {
