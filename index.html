@@ -1163,7 +1163,11 @@ th { background: #f1f5f9; }
     </button>
 
     <button onclick="showPage('management',this)">
-        📋 Order Management
+        📋 Shop Order
+    </button>
+
+    <button onclick="showPage('customerManagement',this)">
+        🧾 Customer Order
     </button>
 
     <button onclick="showPage('users',this)">
@@ -1418,17 +1422,22 @@ th { background: #f1f5f9; }
             <input id="orderSearch"
                    class="search"
                    placeholder="Search Product ID, Name or Category..."
-                   oninput="searchProducts();updateSearchClearButton('orderSearch')">
+                   oninput="orderSearchPage=1;searchProducts();updateSearchClearButton('orderSearch')">
             <button class="search-clear-button" type="button" hidden
                     aria-label="Clear order product search" onclick="clearSearchInput('orderSearch')">×</button>
         </div>
         <select id="orderCategoryFilter" aria-label="Filter order products by category"
-                onchange="searchProducts()">
+                onchange="orderSearchPage=1;searchProducts()">
             <option value="All Categories">All Categories</option>
         </select>
     </div>
 
     <div id="searchResults"></div>
+    <div class="pagination" aria-label="Order product search pages">
+        <button id="orderSearchPreviousPage" type="button" onclick="changeOrderSearchPage(-1)" disabled>Previous</button>
+        <span id="orderSearchPageInfo" class="page-info" aria-live="polite">Page 1 of 1</span>
+        <button id="orderSearchNextPage" type="button" onclick="changeOrderSearchPage(1)" disabled>Next</button>
+    </div>
 
     <div class="order-items-panel">
         <div class="order-items-title">Order Items</div>
@@ -1464,16 +1473,21 @@ th { background: #f1f5f9; }
         <div class="inventory-search-controls">
             <div class="search-field">
                 <input id="returnSearch" class="search" placeholder="Search Product ID, Name or Category..."
-                       oninput="searchReturnProducts();updateSearchClearButton('returnSearch')">
+                       oninput="returnSearchPage=1;searchReturnProducts();updateSearchClearButton('returnSearch')">
                 <button class="search-clear-button" type="button" hidden
                         aria-label="Clear return product search" onclick="clearSearchInput('returnSearch')">×</button>
             </div>
             <select id="returnCategoryFilter" aria-label="Filter return products by category"
-                    onchange="searchReturnProducts()">
+                    onchange="returnSearchPage=1;searchReturnProducts()">
                 <option value="All Categories">All Categories</option>
             </select>
         </div>
         <div id="returnSearchResults"></div>
+        <div class="pagination" aria-label="Return product search pages">
+            <button id="returnSearchPreviousPage" type="button" onclick="changeReturnSearchPage(-1)" disabled>Previous</button>
+            <span id="returnSearchPageInfo" class="page-info" aria-live="polite">Page 1 of 1</span>
+            <button id="returnSearchNextPage" type="button" onclick="changeReturnSearchPage(1)" disabled>Next</button>
+        </div>
         <div class="order-items-panel">
             <div class="order-items-title">Return Items</div>
             <div id="returnCart">No products added yet.</div>
@@ -1489,23 +1503,22 @@ th { background: #f1f5f9; }
 <section id="management" class="page">
 
 <div class="management-heading">
-    <div>
-        <h2>Order Management</h2>
-    </div>
-    <button id="clearManagementButton" class="red" onclick="clearOrderManagement()">Clear Orders &amp; Returns</button>
-</div>
-
-<div class="management-view-switch" role="group" aria-label="Order management views">
-    <button type="button" class="management-view-button active" data-management-view="all" aria-pressed="true" onclick="setManagementView('all',this)">All</button>
-    <button type="button" class="management-view-button" data-management-view="shop" aria-pressed="false" onclick="setManagementView('shop',this)">Shop Orders</button>
-    <button type="button" class="management-view-button" data-management-view="customer" aria-pressed="false" onclick="setManagementView('customer',this)">Customer Orders</button>
-    <button type="button" class="management-view-button" data-management-view="returns" aria-pressed="false" onclick="setManagementView('returns',this)">Returns</button>
+    <div><h2>Shop Order</h2></div>
+    <button id="clearManagementButton" class="red clear-management-button" type="button" onclick="clearOrderManagement()">Clear Orders &amp; Returns</button>
 </div>
 
 <div id="quantityChangeRequestsPanel" class="card" hidden></div>
-
 <div id="orderList"></div>
 
+</section>
+
+<section id="customerManagement" class="page">
+    <div class="management-heading">
+        <h2>Customer Order</h2>
+        <button id="clearCustomerManagementButton" class="red clear-management-button" type="button" onclick="clearOrderManagement()">Clear Orders &amp; Returns</button>
+    </div>
+    <div id="customerQuantityChangeRequestsPanel" class="card" hidden></div>
+    <div id="customerOrderList"></div>
 </section>
 
 
@@ -1652,7 +1665,10 @@ window.productDataReady = false;
 window.ordersDataReady = false;
 let productUpdateBusy = false;
 let managementStockLoadInProgress = false;
-let managementView = "all";
+let managementView = "shop";
+const ORDER_SEARCH_ITEMS_PER_PAGE = 30;
+let orderSearchPage = 1;
+let returnSearchPage = 1;
 
 function updateCachedStock(rows) {
     const receivedAt = Date.now();
@@ -1906,10 +1922,9 @@ function changeRole(assignedRole) {
     document.querySelectorAll('[data-admin-only="true"]').forEach(element => {
         element.style.display = role === "admin" ? "" : "none";
     });
-    const clearManagementButton = document.getElementById("clearManagementButton");
-    if (clearManagementButton) {
-        clearManagementButton.style.display = role === "admin" || role === "coadmin" ? "" : "none";
-    }
+    document.querySelectorAll(".clear-management-button").forEach(button => {
+        button.style.display = role === "admin" || role === "coadmin" ? "" : "none";
+    });
     ["downloadOrderHistoryButton", "clearOrderHistoryButton"].forEach(id => {
         const button = document.getElementById(id);
         if (button) button.style.display = role === "admin" ? "" : "none";
@@ -1925,6 +1940,7 @@ function changeRole(assignedRole) {
             role === "staff" &&
             (
                 page.includes("management") ||
+                page.includes("customerManagement") ||
                 page.includes("users") ||
                 (page.includes("history") && !page.includes("staffhistory"))
             )
@@ -1970,8 +1986,8 @@ function showPage(id, button) {
 
     const previousPageId = document.querySelector(".page.active")?.id;
 
-    if (id === "management" && role === "staff") {
-        alert("Staff cannot access Order Management.");
+    if ((id === "management" || id === "customerManagement") && role === "staff") {
+        alert("Staff cannot access order management.");
         return;
     }
 
@@ -2005,7 +2021,7 @@ if (previousPageId && previousPageId !== id) resetPageSearch(previousPageId);
 
     if (id === "inventory") renderInventory();
     if (id === "requirements") updateRequirementClearButton();
-    if (id === "management") renderManagement();
+    if (id === "management" || id === "customerManagement") renderManagement();
     if (id === "history") {
         historyPage = 1;
         historyCursorStack = [null];
@@ -2023,7 +2039,7 @@ if (previousPageId && previousPageId !== id) resetPageSearch(previousPageId);
     if (id === "returns") searchReturnProducts();
     if (id === "dashboard") updateDashboard();
 
-    if (id === "management" || id === "staffhistory") startQuantityChangeRequestListener();
+    if (id === "management" || id === "customerManagement" || id === "staffhistory") startQuantityChangeRequestListener();
     else stopQuantityChangeRequestListener();
     if (id !== "staffhistory" && staffHistoryUnsubscribe) {
         staffHistoryUnsubscribe();
@@ -2041,6 +2057,7 @@ function resetPageSearch(pageId) {
         renderInventory();
     } else if (pageId === "order") {
         clearSearchInput("orderSearch", false);
+        orderSearchPage = 1;
         document.getElementById("orderCategoryFilter").value = "All Categories";
         if (!cart.length) {
             document.getElementById("orderType").value = "Shop Order";
@@ -2049,6 +2066,7 @@ function resetPageSearch(pageId) {
         }
     } else if (pageId === "returns") {
         clearSearchInput("returnSearch", false);
+        returnSearchPage = 1;
         document.getElementById("returnCategoryFilter").value = "All Categories";
         if (!returnCart.length) {
             document.getElementById("returnType").value = "Shop Return";
@@ -2064,15 +2082,17 @@ function startQuantityChangeRequestListener() {
     if (quantityChangeRequestsUnsubscribe || !window.firebaseData?.listenQuantityChangeRequests) return;
     quantityChangeRequestsUnsubscribe = window.firebaseData.listenQuantityChangeRequests(rows => {
         quantityChangeRequests = rows;
-        if (document.getElementById("management")?.classList.contains("active")) renderManagement();
+        if (document.getElementById("management")?.classList.contains("active") || document.getElementById("customerManagement")?.classList.contains("active")) renderManagement();
         if (document.getElementById("staffhistory")?.classList.contains("active")) renderStaffOrderHistory();
     }, error => {
         console.error("Could not load quantity change requests:", error);
-        const panel = document.getElementById("quantityChangeRequestsPanel");
-        if (panel && document.getElementById("management")?.classList.contains("active")) {
-            panel.hidden = false;
-            panel.innerHTML = '<strong>Could not load quantity change requests.</strong> Publish the updated Firestore rules, then refresh this page.';
-        }
+        ["quantityChangeRequestsPanel","customerQuantityChangeRequestsPanel"].forEach(id => {
+            const panel = document.getElementById(id);
+            if (panel && (document.getElementById("management")?.classList.contains("active") || document.getElementById("customerManagement")?.classList.contains("active"))) {
+                panel.hidden = false;
+                panel.innerHTML = '<strong>Could not load quantity change requests.</strong> Publish the updated Firestore rules, then refresh this page.';
+            }
+        });
     });
 }
 
@@ -2082,7 +2102,7 @@ function stopQuantityChangeRequestListener() {
 }
 
 function setManagementView(view, button) {
-    if (!["all", "shop", "customer", "returns"].includes(view)) return;
+    if (!["shop", "returns"].includes(view)) return;
     managementView = view;
     document.querySelectorAll(".management-view-button").forEach(tab => {
         const active = tab.dataset.managementView === view;
@@ -2092,8 +2112,6 @@ function setManagementView(view, button) {
     renderManagement();
 }
 
-
-// ======================================
 // INVENTORY
 // ======================================
 
@@ -2637,9 +2655,11 @@ function clearSearchInput(inputId, focusAfterClear = true) {
         renderInventory();
     } else if (inputId === "orderSearch") {
         orderQuantityDrafts.clear();
+        orderSearchPage = 1;
         searchProducts();
     } else if (inputId === "returnSearch") {
         returnQuantityDrafts.clear();
+        returnSearchPage = 1;
         searchReturnProducts();
     }
 
@@ -2704,96 +2724,85 @@ function isProductAlreadyInEitherCart(productId) {
         returnCart.some(item => item.id === productId);
 }
 
-function searchProducts() {
+function updateProductSearchPagination(prefix, total, currentPage) {
+    const pages = Math.max(1, Math.ceil(total / ORDER_SEARCH_ITEMS_PER_PAGE));
+    const page = Math.min(Math.max(1, currentPage), pages);
+    if (prefix === "orderSearch") orderSearchPage = page;
+    else returnSearchPage = page;
+    const start = total ? (page - 1) * ORDER_SEARCH_ITEMS_PER_PAGE + 1 : 0;
+    const end = Math.min(page * ORDER_SEARCH_ITEMS_PER_PAGE, total);
+    document.getElementById(`${prefix}PageInfo`).textContent = `Page ${page} of ${pages} · Showing ${start}-${end} of ${total}`;
+    document.getElementById(`${prefix}PreviousPage`).disabled = page <= 1;
+    document.getElementById(`${prefix}NextPage`).disabled = page >= pages;
+}
 
-    let query = document.getElementById("orderSearch")
-        .value.toLowerCase().trim();
+function changeOrderSearchPage(direction) {
+    orderSearchPage = Math.max(1, orderSearchPage + direction);
+    searchProducts();
+}
+
+function searchProducts() {
+    const query = document.getElementById("orderSearch").value.toLowerCase().trim();
     const selectedCategory = document.getElementById("orderCategoryFilter")?.value || "All Categories";
     const selectedOrderType = document.getElementById("orderType").value;
     const loadToken = ++orderSearchToken;
     clearTimeout(orderSearchTimer);
-
     if (!query && selectedCategory === "All Categories") {
         document.getElementById("searchResults").innerHTML = "";
+        updateProductSearchPagination("orderSearch", 0, 1);
         return;
     }
-
-    let allResults = catalogProducts.filter(p =>
-        (selectedCategory === "All Categories" || p.category === selectedCategory) &&
-        [p.id,p.name,p.category].some(v =>
-            !query || String(v || "").toLowerCase().includes(query)
+    const allResults = catalogProducts.filter(product =>
+        (selectedCategory === "All Categories" || product.category === selectedCategory) &&
+        [product.id, product.name, product.category].some(value =>
+            !query || String(value || "").toLowerCase().includes(query)
         )
     );
-    const results = allResults.slice(0, 30);
-
-    document.getElementById("searchResults").innerHTML =
-
-        results.map(p => {
-            const stockProduct = products.find(item => item.id === p.id);
-            const product = stockProduct || {...p, stock:0, stockReady:false};
-            const cartItem = cart.find(item => item.id === p.id);
-            const locked = isProductLockedForManagement(p.id, "order", selectedOrderType) || isProductAlreadyInEitherCart(p.id);
-            const waitingForOrders = !window.ordersDataReady;
-            const quantityValue = orderQuantityDrafts.has(p.id)
-                ? orderQuantityDrafts.get(p.id)
-                : (cartItem?.qty ?? "");
-            return `
-
+    const pageCount = Math.max(1, Math.ceil(allResults.length / ORDER_SEARCH_ITEMS_PER_PAGE));
+    orderSearchPage = Math.min(Math.max(1, orderSearchPage), pageCount);
+    const offset = (orderSearchPage - 1) * ORDER_SEARCH_ITEMS_PER_PAGE;
+    const results = allResults.slice(offset, offset + ORDER_SEARCH_ITEMS_PER_PAGE);
+    updateProductSearchPagination("orderSearch", allResults.length, orderSearchPage);
+    document.getElementById("searchResults").innerHTML = results.map(product => {
+        const stockProduct = products.find(item => item.id === product.id);
+        const liveProduct = stockProduct || {...product, stock:0, stockReady:false};
+        const cartItem = cart.find(item => item.id === product.id);
+        const locked = isProductLockedForManagement(product.id, "order", selectedOrderType) || isProductAlreadyInEitherCart(product.id);
+        const waitingForOrders = !window.ordersDataReady;
+        const quantityValue = orderQuantityDrafts.has(product.id) ? orderQuantityDrafts.get(product.id) : (cartItem?.qty ?? "");
+        return `
         <div class="product-result">
-
             <div class="product-result-main">
-                <strong>${escapeHTML(p.name)}</strong>
-                <div class="small">
-                    ${escapeHTML(p.id)} · ${escapeHTML(p.category)} · Available: ${product.stockReady ? product.stock : "Loading…"}
-                </div>
+                <strong>${escapeHTML(product.name)}</strong>
+                <div class="small">${escapeHTML(product.id)} · ${escapeHTML(product.category)} · Available: ${liveProduct.stockReady ? liveProduct.stock : "Loading…"}</div>
             </div>
-
             <div class="product-order-controls">
-                <input
-                    id="orderQty-${escapeAttr(p.id)}"
-                    type="number"
-                    min="0"
-                    max="${product.stock}"
-                    value="${escapeAttr(quantityValue)}"
-                    placeholder="Qty"
-                    oninput="setOrderQuantityDraft('${escapeAttr(p.id)}',this.value)"
-                    aria-label="Order quantity for ${escapeAttr(p.name)}"
-                    ${locked || waitingForOrders || !product.stockReady || product.stock <= 0 ? "disabled" : ""}>
-                <button class="add-to-cart-button ${locked ? "added-locked" : ""}"
-                    onclick="addToCart('${escapeAttr(p.id)}')"
-                    ${locked || waitingForOrders || !product.stockReady || product.stock <= 0 ? "disabled" : ""}>
-                    ${locked ? "Added ✓" : waitingForOrders || !product.stockReady ? "Loading…" : "Add"}
+                <input id="orderQty-${escapeAttr(product.id)}" type="number" min="0" max="${liveProduct.stock}" value="${escapeAttr(quantityValue)}" placeholder="Qty"
+                       oninput="setOrderQuantityDraft('${escapeAttr(product.id)}',this.value)"
+                       aria-label="Order quantity for ${escapeAttr(product.name)}"
+                       ${locked || waitingForOrders || !liveProduct.stockReady || liveProduct.stock <= 0 ? "disabled" : ""}>
+                <button class="add-to-cart-button ${locked ? "added-locked" : ""}" onclick="addToCart('${escapeAttr(product.id)}')"
+                        ${locked || waitingForOrders || !liveProduct.stockReady || liveProduct.stock <= 0 ? "disabled" : ""}>
+                    ${locked ? "Added ✓" : waitingForOrders || !liveProduct.stockReady ? "Loading…" : "Add"}
                 </button>
             </div>
-
-        </div>
-
-        `;
-        }).join("") || '<div class="small" style="padding:12px 0">No matching products found.</div>';
-
-    const stockNow = Date.now();
-    const stockNeedsRefresh = results.some(product =>
-        !stockCacheTimes.has(String(product.id)) || stockNow - stockCacheTimes.get(String(product.id)) > 60000
-    );
-    if (results.length && window.productDataReady && stockNeedsRefresh) {
-        clearTimeout(orderSearchTimer);
+        </div>`;
+    }).join("") || '<div class="small" style="padding:12px 0">No matching products found.</div>';
+    const now = Date.now();
+    const refreshNeeded = results.some(product => !stockCacheTimes.has(String(product.id)) || now - stockCacheTimes.get(String(product.id)) > 60000);
+    if (results.length && window.productDataReady && refreshNeeded) {
         orderSearchTimer = setTimeout(async () => {
             try {
                 await loadStockForIds(results.map(product => product.id));
                 if (loadToken === orderSearchToken) searchProducts();
             } catch (error) {
                 console.error("Could not load matching product stock:", error);
-                if (loadToken === orderSearchToken) {
-                    document.getElementById("searchResults").insertAdjacentHTML("beforeend",
-                        '<div class="small" style="padding:8px 0;color:#b91c1c">Could not load stock. Check Firebase access and try again.</div>');
-                }
+                if (loadToken === orderSearchToken) document.getElementById("searchResults").insertAdjacentHTML("beforeend", '<div class="small" style="padding:8px 0;color:#b91c1c">Could not load stock. Check Firebase access and try again.</div>');
             }
         }, 250);
     }
 }
 
-
-// ======================================
 // ORDER ITEMS
 // ======================================
 
@@ -2940,6 +2949,11 @@ function toggleReturnCustomer() {
 }
 
 
+function changeReturnSearchPage(direction) {
+    returnSearchPage = Math.max(1, returnSearchPage + direction);
+    searchReturnProducts();
+}
+
 function searchReturnProducts() {
     const query = document.getElementById("returnSearch").value.toLowerCase().trim();
     const selectedCategory = document.getElementById("returnCategoryFilter")?.value || "All Categories";
@@ -2947,6 +2961,7 @@ function searchReturnProducts() {
     clearTimeout(returnSearchTimer);
     if (!query && selectedCategory === "All Categories") {
         document.getElementById("returnSearchResults").innerHTML = "";
+        updateProductSearchPagination("returnSearch", 0, 1);
         return;
     }
     const allResults = catalogProducts.filter(product =>
@@ -2955,57 +2970,49 @@ function searchReturnProducts() {
             !query || String(value || "").toLowerCase().includes(query)
         )
     );
-    const results = allResults.slice(0, 30);
+    const pageCount = Math.max(1, Math.ceil(allResults.length / ORDER_SEARCH_ITEMS_PER_PAGE));
+    returnSearchPage = Math.min(Math.max(1, returnSearchPage), pageCount);
+    const offset = (returnSearchPage - 1) * ORDER_SEARCH_ITEMS_PER_PAGE;
+    const results = allResults.slice(offset, offset + ORDER_SEARCH_ITEMS_PER_PAGE);
+    updateProductSearchPagination("returnSearch", allResults.length, returnSearchPage);
     document.getElementById("returnSearchResults").innerHTML = results.map(product => {
         const stockProduct = products.find(item => item.id === product.id);
-        const currentProduct = stockProduct || {...product, stock:0, stockReady:false};
-        const cartItem = returnCart.find(item => item.id === product.id);
+        const liveProduct = stockProduct || {...product, stock:0, stockReady:false};
         const locked = isProductLockedForManagement(product.id, "return") || isProductAlreadyInEitherCart(product.id);
         const waitingForOrders = !window.ordersDataReady;
-        const quantityValue = returnQuantityDrafts.has(product.id)
-            ? returnQuantityDrafts.get(product.id)
-            : (cartItem?.qty ?? "");
+        const quantityValue = returnQuantityDrafts.has(product.id) ? returnQuantityDrafts.get(product.id) : (returnCart.find(item => item.id === product.id)?.qty ?? "");
         return `
         <div class="product-result">
             <div class="product-result-main">
                 <strong>${escapeHTML(product.name)}</strong>
-                <div class="small">${escapeHTML(product.id)} · ${escapeHTML(product.category)} · Current stock: ${currentProduct.stockReady ? currentProduct.stock : "Loading…"}</div>
+                <div class="small">${escapeHTML(product.id)} · ${escapeHTML(product.category)} · Current stock: ${liveProduct.stockReady ? liveProduct.stock : "Loading…"}</div>
             </div>
             <div class="product-order-controls">
-                <input id="returnQty-${escapeAttr(product.id)}" type="number" min="0" placeholder="Qty"
-                       value="${escapeAttr(quantityValue)}"
+                <input id="returnQty-${escapeAttr(product.id)}" type="number" min="0" placeholder="Qty" value="${escapeAttr(quantityValue)}"
                        oninput="setReturnQuantityDraft('${escapeAttr(product.id)}',this.value)"
                        aria-label="Return quantity for ${escapeAttr(product.name)}"
-                       ${locked || waitingForOrders || !currentProduct.stockReady ? "disabled" : ""}>
-                <button class="add-to-cart-button ${locked ? "added-locked" : ""}" type="button"
-                        onclick="addToReturnCart('${escapeAttr(product.id)}')" ${locked || waitingForOrders || !currentProduct.stockReady ? "disabled" : ""}>
-                    ${locked ? "Added ✓" : waitingForOrders || !currentProduct.stockReady ? "Loading…" : "Add"}
+                       ${locked || waitingForOrders || !liveProduct.stockReady ? "disabled" : ""}>
+                <button class="add-to-cart-button ${locked ? "added-locked" : ""}" type="button" onclick="addToReturnCart('${escapeAttr(product.id)}')"
+                        ${locked || waitingForOrders || !liveProduct.stockReady ? "disabled" : ""}>
+                    ${locked ? "Added ✓" : waitingForOrders || !liveProduct.stockReady ? "Loading…" : "Add"}
                 </button>
             </div>
-        </div>
-    `;
+        </div>`;
     }).join("") || '<div class="small" style="padding:12px 0">No matching products found.</div>';
-    const stockNow = Date.now();
-    const stockNeedsRefresh = results.some(product =>
-        !stockCacheTimes.has(String(product.id)) || stockNow - stockCacheTimes.get(String(product.id)) > 60000
-    );
-    if (results.length && window.productDataReady && stockNeedsRefresh) {
-        clearTimeout(returnSearchTimer);
+    const now = Date.now();
+    const refreshNeeded = results.some(product => !stockCacheTimes.has(String(product.id)) || now - stockCacheTimes.get(String(product.id)) > 60000);
+    if (results.length && window.productDataReady && refreshNeeded) {
         returnSearchTimer = setTimeout(async () => {
             try {
                 await loadStockForIds(results.map(product => product.id));
                 if (loadToken === returnSearchToken) searchReturnProducts();
             } catch (error) {
                 console.error("Could not load matching return stock:", error);
-                if (loadToken === returnSearchToken) {
-                    document.getElementById("returnSearchResults").insertAdjacentHTML("beforeend",
-                        '<div class="small" style="padding:8px 0;color:#b91c1c">Could not load stock. Check Firebase access and try again.</div>');
-                }
+                if (loadToken === returnSearchToken) document.getElementById("returnSearchResults").insertAdjacentHTML("beforeend", '<div class="small" style="padding:8px 0;color:#b91c1c">Could not load stock. Check Firebase access and try again.</div>');
             }
         }, 250);
     }
 }
-
 
 async function addToReturnCart(id) {
     if (!window.ordersDataReady) return;
@@ -3317,32 +3324,31 @@ function quantityChangeRequestFor(orderRecordId, productId) {
         .sort((a, b) => Number(b.createdAtValue || 0) - Number(a.createdAtValue || 0))[0] || null;
 }
 
-function renderQuantityChangeRequestsPanel() {
-    const panel = document.getElementById("quantityChangeRequestsPanel");
+function renderQuantityChangeRequestsPanel(panelId, pageMode) {
+    const panel = document.getElementById(panelId);
     if (!panel) return;
     const pendingRequests = quantityChangeRequests
         .filter(request => request.status === "Pending")
+        .filter(request => {
+            const order = orders.find(candidate => orderRecordKey(candidate) === request.orderRecordId);
+            const customerOrder = Boolean(order && ["Customer Order", "Customer Return"].includes(order.type));
+            return pageMode === "customer" ? customerOrder : !customerOrder;
+        })
         .sort((a, b) => Number(b.createdAtValue || 0) - Number(a.createdAtValue || 0));
     panel.hidden = pendingRequests.length === 0;
-    if (!pendingRequests.length) {
-        panel.innerHTML = "";
-        return;
-    }
+    if (!pendingRequests.length) { panel.innerHTML = ""; return; }
     panel.innerHTML = `<h3>Quantity Change Requests</h3>${pendingRequests.map(request => {
         const order = orders.find(candidate => orderRecordKey(candidate) === request.orderRecordId);
         const item = order?.items?.find(candidate => candidate.id === request.productId);
         const canApprove = Boolean(item && ["Pending", "Approved"].includes(item.status) && !item.historyEventId && Number(item.qty) === Number(request.currentQuantity));
         const orderLabel = order?.id || request.orderId || request.orderRecordId;
-        const reviewerMessage = canApprove
-            ? ""
-            : `<div class="small">This item may have been processed or changed. Deny this request if it is no longer valid.</div>`;
+        const reviewerMessage = canApprove ? "" : `<div class="small">This item may have been processed or changed. Deny this request if it is no longer valid.</div>`;
         return `<div class="quantity-change-request">
             <div class="quantity-change-request-details">
                 <strong>${escapeHTML(orderLabel)} · ${escapeHTML(request.orderType || "Order")} · ${escapeHTML(request.productName || request.productId)}</strong>
                 <div>Quantity: ${Number(request.currentQuantity)} → <strong>${Number(request.requestedQuantity)}</strong></div>
                 <div class="small">Requested by ${escapeHTML(submitterLabel(request))} · ${escapeHTML(request.createdAt || "")}</div>
-                <div class="small">Reason: ${escapeHTML(request.reason || "—")}</div>
-                ${reviewerMessage}
+                <div class="small">Reason: ${escapeHTML(request.reason || "—")}</div>${reviewerMessage}
             </div>
             <div class="quantity-change-request-actions">
                 <button class="green" type="button" onclick="resolveQuantityChangeRequest('${escapeAttr(request.id)}','Approved')" ${canApprove ? "" : "disabled"}>Approve</button>
@@ -3458,8 +3464,8 @@ async function clearOrderManagement() {
         return;
     }
 
-    const button = document.getElementById("clearManagementButton");
-    if (button) button.disabled = true;
+    const clearButtons = [...document.querySelectorAll(".clear-management-button")];
+    clearButtons.forEach(button => { button.disabled = true; });
     try {
         const result = await window.firebaseData.clearOrdersAndAdvanceSequence(recordsToClear);
         const clearedIds = new Set(result.clearedOrders.map(orderRecordKey));
@@ -3509,135 +3515,93 @@ async function clearOrderManagement() {
             ? `Some records were processed before the clear stopped. Completed or denied items remain in Order History; Approved and Pending items remain in Order Management. Check Firebase and refresh to confirm the final state. ${error.message || ""}`
             : "Could not clear Order Management. Check Firestore rules and try again.");
     } finally {
-        if (button) button.disabled = false;
+        clearButtons.forEach(button => { button.disabled = false; });
     }
 
 }
 
 
 function renderManagement() {
+    renderManagementList("orderList", managementView, "quantityChangeRequestsPanel");
+    renderManagementList("customerOrderList", "customer", "customerQuantityChangeRequestsPanel");
+}
 
-    let container = document.getElementById("orderList");
+function renderManagementList(containerId, pageMode, panelId) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
     const canEditQuantities = role === "admin" || role === "coadmin";
-    const viewLabels = {all:"orders or returns", shop:"shop orders", customer:"customer orders", returns:"returns"};
-    renderQuantityChangeRequestsPanel();
+    const viewLabels = {shop:"shop orders and returns", customer:"customer orders and returns", returns:"returns"};
+    renderQuantityChangeRequestsPanel(panelId, pageMode === "returns" ? "shop" : pageMode);
     const savedHorizontalPositions = new Map(
-        [...container.querySelectorAll(".table-wrap[data-category-key]")].map(table => [
-            table.dataset.categoryKey,
-            {left:table.scrollLeft, top:table.scrollTop}
-        ])
+        [...container.querySelectorAll(".table-wrap[data-category-key]")].map(table => [table.dataset.categoryKey,{left:table.scrollLeft,top:table.scrollTop}])
     );
     orders = dedupeOrders(orders);
-
     const visibleOrders = orders.filter(order => {
-        const isReturn = order.kind === "return";
-        if (managementView === "returns") return isReturn;
-        if (managementView === "shop") return !isReturn && order.type !== "Customer Order";
-        if (managementView === "customer") return !isReturn && order.type === "Customer Order";
-        return true;
+        const isCustomerRequest = ["Customer Order", "Customer Return"].includes(order.type);
+        if (pageMode === "customer") return isCustomerRequest;
+        return !isCustomerRequest;
     });
-
     if (visibleOrders.length === 0) {
-        container.innerHTML = `<div class="empty">No ${viewLabels[managementView]} yet.</div>`;
+        container.innerHTML = `<div class="empty">No ${viewLabels[pageMode] || "orders"} yet.</div>`;
         return;
     }
-
-    if (document.getElementById("management")?.classList.contains("active") && !managementStockLoadInProgress) {
-        const activeProductIds = [...new Set(orders.flatMap(order =>
-            (Array.isArray(order.items) ? order.items : []).map(item => String(item.id))
-        ))];
+    const managementPageActive = document.getElementById("management")?.classList.contains("active") || document.getElementById("customerManagement")?.classList.contains("active");
+    if (managementPageActive && !managementStockLoadInProgress) {
+        const activeProductIds = [...new Set(orders.flatMap(order => (Array.isArray(order.items) ? order.items : []).map(item => String(item.id))))];
         const now = Date.now();
-        const needsRefresh = activeProductIds.some(id =>
-            !stockCacheTimes.has(id) || now - stockCacheTimes.get(id) > 60000
-        );
+        const needsRefresh = activeProductIds.some(id => !stockCacheTimes.has(id) || now - stockCacheTimes.get(id) > 60000);
         if (needsRefresh) {
             managementStockLoadInProgress = true;
             loadStockForIds(activeProductIds).then(() => {
-                if (document.getElementById("management")?.classList.contains("active")) renderManagement();
+                if (document.getElementById("management")?.classList.contains("active") || document.getElementById("customerManagement")?.classList.contains("active")) renderManagement();
             }).catch(error => console.error("Could not refresh stock for active orders:", error))
               .finally(() => { managementStockLoadInProgress = false; });
         }
     }
-
-    // Collect all order lines first, then make one table for each normalized
-    // category so interleaved submissions cannot split category sections.
-    const orderTime = order =>
-        Number(order.createdAtValue || 0) || Date.parse(order.date || "") || 0;
-    const newestFirstOrders = [...visibleOrders].sort((a, b) =>
-        orderTime(b) - orderTime(a) ||
-        String(orderRecordKey(a) || "").localeCompare(String(orderRecordKey(b) || ""))
-    );
+    const orderTime = order => Number(order.createdAtValue || 0) || Date.parse(order.date || "") || 0;
+    const newestFirstOrders = [...visibleOrders].sort((a,b) => orderTime(b)-orderTime(a) || String(orderRecordKey(a)||"").localeCompare(String(orderRecordKey(b)||"")));
     const categoryGroups = new Map();
-    newestFirstOrders.forEach(order => {
-        (Array.isArray(order.items) ? order.items : []).forEach(item => {
-            const label = String(item.category || "Uncategorized").trim() || "Uncategorized";
-            const key = label.normalize("NFKC").replace(/[\u200B-\u200D\uFEFF]/g, "").replace(/\s+/g, " ").trim().toLocaleLowerCase();
-            if (!categoryGroups.has(key)) {
-                categoryGroups.set(key, {key, label, newestAt:orderTime(order), rows:[]});
-            }
-            const group = categoryGroups.get(key);
-            group.newestAt = Math.max(group.newestAt, orderTime(order));
-            group.rows.push({order, item});
-        });
-    });
-    const categories = [...categoryGroups.values()].sort((a, b) =>
-        b.newestAt - a.newestAt || a.label.localeCompare(b.label)
-    );
-
+    newestFirstOrders.forEach(order => (Array.isArray(order.items) ? order.items : []).forEach(item => {
+        const label = String(item.category || "Uncategorized").trim() || "Uncategorized";
+        const key = label.normalize("NFKC").replace(/[\u200B-\u200D\uFEFF]/g, "").replace(/\s+/g, " ").trim().toLocaleLowerCase();
+        if (!categoryGroups.has(key)) categoryGroups.set(key,{key,label,newestAt:orderTime(order),rows:[]});
+        const group=categoryGroups.get(key);group.newestAt=Math.max(group.newestAt,orderTime(order));group.rows.push({order,item});
+    }));
+    const categories=[...categoryGroups.values()].sort((a,b)=>b.newestAt-a.newestAt||a.label.localeCompare(b.label));
     container.innerHTML = categories.map(categoryGroup => {
-        const rows = categoryGroup.rows.map(({order, item}) => {
-            const isReturn = order.kind === "return";
-            const product = products.find(p => p.id === item.id);
-            const available = product ? product.stock : 0;
-            const statusClass = String(item.status || "Pending").toLowerCase();
-            const completed = item.status === "Completed";
-            const hasOpenQuantityChange = quantityChangeRequestFor(orderRecordKey(order), item.id)?.status === "Pending";
-            return `
-                <tr>
-                    <td>${escapeHTML(order.id)}</td>
-                    <td><span class="badge ${isReturn ? "badge-return" : "badge-order"}">${escapeHTML(order.type)}</span></td>
-                    <td>${escapeHTML(submitterLabel(order))} · ${escapeHTML(formatDateTime12h(order.createdAtValue || order.date))}${order.customer ? `<br>${escapeHTML(order.customer)}` : ""}</td>
-                    <td>${escapeHTML(item.id)}</td>
-                    <td class="important-product-name">${escapeHTML(item.name)}</td>
-                    <td class="important-stock-value">${available}</td>
-                    <td>${canEditQuantities && !completed ? `<input class="management-qty-input" type="number" min="1" step="1" value="${Number(item.qty) || 1}" aria-label="Quantity for ${escapeAttr(item.name)} in order ${escapeAttr(order.id)}" onchange="updateOrderQuantity('${escapeAttr(orderRecordKey(order))}','${escapeAttr(item.id)}',this.value)">` : item.qty}</td>
-                    <td>${item.note ? escapeHTML(item.note) : "—"}</td>
-                    <td><select class="decision-select status-${statusClass}" onchange="setDecision('${escapeAttr(orderRecordKey(order))}','${escapeAttr(item.id)}',this.value)" ${completed ? "disabled" : ""}>
-                        <option value="Pending" ${item.status === "Pending" ? "selected" : ""}>Pending</option>
-                        <option value="Approved" ${item.status === "Approved" ? "selected" : ""}>Approved</option>
-                        <option value="Denied" ${item.status === "Denied" ? "selected" : ""}>Denied</option>
-                        ${completed ? '<option value="Completed" selected>Completed</option>' : ""}
-                    </select></td>
-                    ${role === "admin" ? `<td><button class="admin-approve ${completed ? "is-approved" : ""}" onclick="${isReturn ? "stockInReturn" : "stockOutItem"}('${escapeAttr(orderRecordKey(order))}','${escapeAttr(item.id)}')" ${item.status !== "Approved" || completed || hasOpenQuantityChange ? "disabled" : ""}>${completed ? "Completed" : isReturn ? "Stock IN" : "Stock OUT"}</button></td>` : ""}
-                </tr>
-            `;
+        const rows=categoryGroup.rows.map(({order,item}) => {
+            const isReturn=order.kind==="return";
+            const product=products.find(p=>p.id===item.id);
+            const available=product?product.stock:0;
+            const statusClass=String(item.status||"Pending").toLowerCase();
+            const completed=item.status==="Completed";
+            const hasOpenQuantityChange=quantityChangeRequestFor(orderRecordKey(order),item.id)?.status==="Pending";
+            return `<tr>
+                <td>${escapeHTML(order.id)}</td>
+                <td><span class="badge ${isReturn?"badge-return":"badge-order"}">${escapeHTML(order.type)}</span></td>
+                <td>${escapeHTML(submitterLabel(order))} · ${escapeHTML(formatDateTime12h(order.createdAtValue||order.date))}${order.customer?`<br>${escapeHTML(order.customer)}`:""}</td>
+                <td>${escapeHTML(item.id)}</td><td class="important-product-name">${escapeHTML(item.name)}</td>
+                <td class="important-stock-value">${available}</td>
+                <td>${canEditQuantities&&!completed?`<input class="management-qty-input" type="number" min="1" step="1" value="${Number(item.qty)||1}" aria-label="Quantity for ${escapeAttr(item.name)} in order ${escapeAttr(order.id)}" onchange="updateOrderQuantity('${escapeAttr(orderRecordKey(order))}','${escapeAttr(item.id)}',this.value)">`:item.qty}</td>
+                <td>${item.note?escapeHTML(item.note):"—"}</td>
+                <td><select class="decision-select status-${statusClass}" onchange="setDecision('${escapeAttr(orderRecordKey(order))}','${escapeAttr(item.id)}',this.value)" ${completed?"disabled":""}>
+                    <option value="Pending" ${item.status==="Pending"?"selected":""}>Pending</option>
+                    <option value="Approved" ${item.status==="Approved"?"selected":""}>Approved</option>
+                    <option value="Denied" ${item.status==="Denied"?"selected":""}>Denied</option>${completed?'<option value="Completed" selected>Completed</option>':""}
+                </select></td>
+                ${role==="admin"?`<td><button class="admin-approve ${completed?"is-approved":""}" onclick="${isReturn?"stockInReturn":"stockOutItem"}('${escapeAttr(orderRecordKey(order))}','${escapeAttr(item.id)}')" ${item.status!=="Approved"||completed||hasOpenQuantityChange?"disabled":""}>${completed?"Completed":isReturn?"Stock IN":"Stock OUT"}</button></td>`:""}
+            </tr>`;
         }).join("");
-        return `
-            <div class="category-box">
-                <h3>Category: ${escapeHTML(categoryGroup.label)}</h3>
-                <div class="table-wrap" data-category-key="${escapeAttr(categoryGroup.key)}"><table>
-                    <thead><tr>
-                        <th>Order ID</th><th>Type</th><th>Submitted By / Date</th><th>Product ID</th><th>Product</th>
-                        <th>Current Stock</th>
-                        <th>Requested</th><th>Item Note</th><th>Decision</th>${role === "admin" ? "<th>Stock Action</th>" : ""}
-                    </tr></thead>
-                    <tbody>${rows}</tbody>
-                </table></div>
-            </div>
-        `;
+        return `<div class="category-box"><h3>Category: ${escapeHTML(categoryGroup.label)}</h3>
+            <div class="table-wrap" data-category-key="${escapeAttr(categoryGroup.key)}"><table>
+                <thead><tr><th>Order ID</th><th>Type</th><th>Submitted By / Date</th><th>Product ID</th><th>Product</th><th>Current Stock</th><th>Requested</th><th>Item Note</th><th>Decision</th>${role==="admin"?"<th>Stock Action</th>":""}</tr></thead>
+                <tbody>${rows}</tbody></table></div></div>`;
     }).join("");
-    window.requestAnimationFrame(() => {
-        container.querySelectorAll(".table-wrap[data-category-key]").forEach(table => {
-            const position = savedHorizontalPositions.get(table.dataset.categoryKey);
-            if (!position) return;
-            table.scrollLeft = position.left;
-            table.scrollTop = position.top;
-        });
-    });
+    window.requestAnimationFrame(() => container.querySelectorAll(".table-wrap[data-category-key]").forEach(table => {
+        const position=savedHorizontalPositions.get(table.dataset.categoryKey);if(!position)return;table.scrollLeft=position.left;table.scrollTop=position.top;
+    }));
 }
 
-
-// ======================================
 // ORDER DECISION AND ITEM STOCK OUT
 // ======================================
 
