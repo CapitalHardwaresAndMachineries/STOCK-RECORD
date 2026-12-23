@@ -1104,9 +1104,11 @@ th { background: #f1f5f9; }
 }
 
 /* Cash memo pricing */
-.unit-price-editor { display:flex; align-items:center; gap:6px; min-width:150px; }
+.unit-price-editor { display:flex; align-items:center; gap:6px; min-width:190px; }
 .unit-price-editor input { width:104px; min-width:86px; padding:7px 8px; }
 .unit-price-editor button { padding:7px 9px; }
+.unit-price-editor input:disabled { background:#f1f5f9; color:#475569; opacity:1; }
+.unit-price-editor button:disabled.green { opacity:1; cursor:default; }
 .customer-order-rate { margin-top:4px; color:#24533c; font-weight:600; }
 .order-submit-row { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
 #cashMemoModal[hidden] { display:none !important; }
@@ -1115,7 +1117,10 @@ th { background: #f1f5f9; }
 .cash-memo-modal-heading { display:flex; justify-content:space-between; align-items:center; gap:10px; margin:0 auto 12px; max-width:210mm; }
 .cash-memo-modal-heading h2 { margin:0; }
 .cash-memo-actions { display:flex; justify-content:center; flex-wrap:wrap; gap:10px; margin:12px auto 0; }
-.cash-memo-page { box-sizing:border-box; width:210mm; min-height:297mm; margin:0 auto 14px; padding:12mm; background:white; color:#111; font-family:Arial,Helvetica,sans-serif; font-size:12pt; box-shadow:0 2px 12px rgba(0,0,0,.15); }
+.cash-memo-page { box-sizing:border-box; position:relative; isolation:isolate; overflow:hidden; width:210mm; min-height:297mm; margin:0 auto 14px; padding:15mm 10mm 5mm; background:white; color:#111; font-family:Arial,Helvetica,sans-serif; font-size:12pt; box-shadow:0 2px 12px rgba(0,0,0,.15); }
+.cash-memo-watermark { position:absolute; inset:0; z-index:0; display:grid; place-items:center; pointer-events:none; }
+.cash-memo-watermark img { display:block; width:64%; max-height:65%; object-fit:contain; opacity:.25; }
+.cash-memo-page > :not(.cash-memo-watermark) { position:relative; z-index:1; }
 .cash-memo-page h1 { text-align:center; font-size:18pt; margin:2px 0 8px; text-transform:none; }
 .cash-memo-company { text-align:center; line-height:1.28; }
 .cash-memo-company strong { font-size:15pt; }
@@ -1126,10 +1131,11 @@ th { background: #f1f5f9; }
 .cash-memo-page table { width:100%; border-collapse:collapse; table-layout:fixed; }
 .cash-memo-page th,.cash-memo-page td { border:1px solid #222; padding:7px 6px; vertical-align:top; overflow-wrap:anywhere; }
 .cash-memo-page th { text-align:center; background:#f0f0f0; }
-.cash-memo-page .memo-number { width:8%; text-align:center; }
-.cash-memo-page .memo-item { width:46%; }
-.cash-memo-page .memo-qty { width:10%; text-align:center; }
-.cash-memo-page .memo-rate,.cash-memo-page .memo-amount { width:18%; text-align:right; white-space:nowrap; }
+.cash-memo-page .memo-number { width:6.5%; text-align:center; white-space:nowrap; }
+.cash-memo-page .memo-item { width:56.5%; }
+.cash-memo-page .memo-qty { width:6.5%; text-align:center; }
+.cash-memo-page .memo-rate { width:14.5%; text-align:right; white-space:nowrap; }
+.cash-memo-page .memo-amount { width:16%; text-align:right; white-space:nowrap; }
 .cash-memo-total td { font-weight:700; border-top:2px solid #111; }
 .cash-memo-signature { margin-top:26px; text-align:right; }
 .cash-memo-page-number { margin-top:16px; text-align:center; font-size:10pt; color:#555; }
@@ -1146,7 +1152,7 @@ th { background: #f1f5f9; }
     #cashMemoModal { position:static !important; display:block !important; inset:auto !important; padding:0 !important; background:#fff !important; overflow:visible !important; }
     .cash-memo-modal-card { width:auto !important; max-height:none !important; overflow:visible !important; margin:0 !important; padding:0 !important; background:#fff !important; box-shadow:none !important; border-radius:0 !important; }
     .cash-memo-modal-heading,.cash-memo-actions { display:none !important; }
-    .cash-memo-page { width:210mm !important; height:297mm !important; min-height:297mm !important; margin:0 !important; padding:12mm !important; box-shadow:none !important; page-break-after:always; break-after:page; overflow:hidden !important; }
+    .cash-memo-page { width:210mm !important; height:297mm !important; min-height:297mm !important; margin:0 !important; padding:15mm 10mm 5mm !important; box-shadow:none !important; page-break-after:always; break-after:page; overflow:hidden !important; }
     .cash-memo-page:last-child { page-break-after:auto; break-after:auto; }
 }
 </style>
@@ -1816,6 +1822,8 @@ let popularityTotalsReady = false;
 let popularityMigrationPromise = null;
 let cart = [];
 let cashMemoDraft = null;
+let cashMemoLogoDataUriPromise = null;
+let editingProductPrices = new Set();
 let orderQuantityDrafts = new Map();
 let orderSubmittedAndLocked = false;
 let orderSubmissionInProgress = false;
@@ -2229,6 +2237,8 @@ async function renderInventory(forceStockRefresh = false) {
         visibleProducts.map(catalogProduct => {
             const p = products.find(item => item.id === catalogProduct.id) ||
                 {...catalogProduct,stock:0,stockReady:false};
+            const priceEditing = editingProductPrices.has(String(p.id));
+            const priceSaved = p.unitPrice != null && !priceEditing;
             return `
 
         <tr>
@@ -2243,8 +2253,9 @@ async function renderInventory(forceStockRefresh = false) {
                     <input id="unitPrice-${escapeAttr(p.id)}" type="number" min="0" step="0.01" inputmode="decimal"
                            value="${p.unitPrice == null ? "" : escapeAttr(p.unitPrice)}"
                            placeholder="Not set" aria-label="Unit price for ${escapeAttr(p.name)}"
-                           ${p.stockReady ? "" : "disabled"}>
-                    <button class="blue" type="button" onclick="saveProductUnitPrice('${escapeAttr(p.id)}')" ${p.stockReady ? "" : "disabled"}>Save</button>
+                           ${p.stockReady && !priceSaved ? "" : "disabled"}>
+                    <button id="saveUnitPrice-${escapeAttr(p.id)}" class="${priceSaved ? "green" : "blue"}" type="button" onclick="saveProductUnitPrice('${escapeAttr(p.id)}')" ${p.stockReady && !priceSaved ? "" : "disabled"}>${priceSaved ? "Saved" : "Save"}</button>
+                    <button id="editUnitPrice-${escapeAttr(p.id)}" class="blue" type="button" onclick="editProductUnitPrice('${escapeAttr(p.id)}')" ${priceSaved ? "" : "disabled"}>Edit</button>
                 </div>
             </td>
             ` : ""}
@@ -2312,7 +2323,7 @@ function formatCurrencyAmount(value) {
 async function saveProductUnitPrice(productId) {
     if (role !== "admin") return;
     const input = document.getElementById("unitPrice-" + productId);
-    if (!input) return;
+    if (!input || input.disabled) return;
     const raw = String(input.value || "").trim().replace(/,/g, "");
     let unitPrice = null;
     if (raw !== "") {
@@ -2332,6 +2343,7 @@ async function saveProductUnitPrice(productId) {
         await window.firebaseData.setProductUnitPrice(productId, unitPrice);
         products = products.map(product => String(product.id) === String(productId) ? {...product, unitPrice} : product);
         cart = cart.map(item => String(item.id) === String(productId) ? {...item, unitPrice} : item);
+        editingProductPrices.delete(String(productId));
         cashMemoDraft = null;
         closeCashMemo();
         stockCacheTimes.set(String(productId), Date.now());
@@ -2340,11 +2352,26 @@ async function saveProductUnitPrice(productId) {
         }
         updateOrderSubmitButton();
         if (document.getElementById("orderType")?.value === "Customer Order") renderCart();
+        await renderInventory(false);
     } catch (error) {
         console.error("Could not save product rate:", error);
         alert(error.message || "Could not save this rate. Check Firebase access and try again.");
     } finally {
         if (button) button.disabled = false;
+    }
+}
+
+async function editProductUnitPrice(productId) {
+    if (role !== "admin") return;
+    const key = String(productId);
+    const input = document.getElementById("unitPrice-" + key);
+    if (!input || !input.disabled) return;
+    editingProductPrices.add(key);
+    await renderInventory(false);
+    const editableInput = document.getElementById("unitPrice-" + key);
+    if (editableInput) {
+        editableInput.focus();
+        editableInput.select();
     }
 }
 
@@ -5245,9 +5272,10 @@ function renderCashMemoPages(data) {
         }).join("");
         const total=isLast?data.items.reduce((sum,item)=>sum+Number(item.unitPrice)*Number(item.qty),0):null;
         return `<section class="cash-memo-page">
-            <div class="cash-memo-company"><strong>${cashMemoText(CASH_MEMO_BUSINESS.name)}</strong><br>${cashMemoText(CASH_MEMO_BUSINESS.address)}<br>Email: ${cashMemoText(CASH_MEMO_BUSINESS.email)}<br>GSTIN: ${cashMemoText(CASH_MEMO_BUSINESS.gstin)}</div>
+            <div class="cash-memo-watermark" aria-hidden="true"><img src="${cashMemoText(data.logoDataUri)}" alt=""></div>
             <h1>Cash Memo</h1>
-            <div class="cash-memo-meta"><div><strong>No.:</strong> ${cashMemoText(data.number)}</div><div style="text-align:right"><strong>Date:</strong> ${cashMemoText(data.date)}</div></div>
+            <div class="cash-memo-company"><strong>${cashMemoText(CASH_MEMO_BUSINESS.name)}</strong><br>${cashMemoText(CASH_MEMO_BUSINESS.address)}<br>Email: ${cashMemoText(CASH_MEMO_BUSINESS.email)}<br>GSTIN: ${cashMemoText(CASH_MEMO_BUSINESS.gstin)}</div>
+            <div class="cash-memo-meta"><div><strong>No.</strong> ${cashMemoText(data.number)}</div><div style="text-align:right"><strong>Date:</strong> ${cashMemoText(data.date)}</div></div>
             <div class="cash-memo-words"><strong>In word:</strong> (${cashMemoText(cashMemoNumberWords(data.total))}) only</div>
             <div class="cash-memo-to"><strong>To:</strong> ${cashMemoText(data.customer)}</div>
             <table><thead><tr><th class="memo-number">SL.no</th><th class="memo-item">Items</th><th class="memo-qty">Qty</th><th class="memo-rate">Rate</th><th class="memo-amount">Amount</th></tr></thead><tbody>${rows}</tbody>
@@ -5258,7 +5286,28 @@ function renderCashMemoPages(data) {
     }).join("");
 }
 
-function generateCashMemo() {
+async function loadCashMemoLogoDataUri() {
+    if (!cashMemoLogoDataUriPromise) {
+        cashMemoLogoDataUriPromise = fetch(new URL("LOGO.png", document.baseURI), {cache:"force-cache"})
+            .then(response => {
+                if (!response.ok) throw new Error(`Logo request returned ${response.status}.`);
+                return response.blob();
+            })
+            .then(blob => new Promise((resolve,reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(String(reader.result || ""));
+                reader.onerror = () => reject(new Error("Could not read the business logo."));
+                reader.readAsDataURL(blob);
+            }))
+            .catch(error => {
+                cashMemoLogoDataUriPromise = null;
+                throw error;
+            });
+    }
+    return cashMemoLogoDataUriPromise;
+}
+
+async function generateCashMemo() {
     if(document.getElementById("orderType")?.value!=="Customer Order")return;
     const customer=String(document.getElementById("customerName")?.value||"").trim();
     if(!customer){alert("Enter customer name before generating the cash memo.");return;}
@@ -5268,16 +5317,23 @@ function generateCashMemo() {
     if(!orderSequenceReady){alert("The order number is still loading. Try again in a moment.");return;}
     const items=cart.map(item=>({id:String(item.id),name:String(item.name),qty:Number(item.qty),unitPrice:Number(item.unitPrice)}));
     const total=items.reduce((sum,item)=>sum+item.qty*item.unitPrice,0);
-    cashMemoDraft={
-        number:formatRequestId("order","Customer Order",activeOrderSequence),
-        date:formatDateTime12h(new Date()),customer,items,total,
-        signer:String(signedInIdentity.displayName || signedInIdentity.email || "").trim(),
-        signature:getCashMemoSignature()
-    };
-    renderCashMemoPages(cashMemoDraft);
-    const modal=document.getElementById("cashMemoModal");
-    modal.hidden=false;
-    updateOrderSubmitButton();
+    try {
+        const logoDataUri = await loadCashMemoLogoDataUri();
+        cashMemoDraft={
+            number:formatRequestId("order","Customer Order",activeOrderSequence),
+            date:formatDateTime12h(new Date()),customer,items,total,
+            signer:String(signedInIdentity.displayName || signedInIdentity.email || "").trim(),
+            logoDataUri,
+            signature:getCashMemoSignature()
+        };
+        renderCashMemoPages(cashMemoDraft);
+        const modal=document.getElementById("cashMemoModal");
+        modal.hidden=false;
+        updateOrderSubmitButton();
+    } catch (error) {
+        console.error("Could not load the Cash Memo logo:",error);
+        alert("Could not load LOGO.png for the cash memo. Check that LOGO.png is uploaded beside index.html in GitHub, then try again.");
+    }
 }
 
 function closeCashMemo() {
@@ -5308,21 +5364,21 @@ function wrapCashMemoItemName(value,maxChars=42,maxLines=2) {
 function cashMemoSvgPage(data,pageIndex) {
     const pages=Math.max(1,Math.ceil(data.items.length/CASH_MEMO_ITEMS_PER_PAGE));
     const items=data.items.slice(pageIndex*CASH_MEMO_ITEMS_PER_PAGE,(pageIndex+1)*CASH_MEMO_ITEMS_PER_PAGE);
-    const firstY=476,rowHeight=47;
+    const firstY=423,rowHeight=47;
     const esc=escapeSvgText;
     let rows="";
     items.forEach((item,index)=>{
         const y=firstY+index*rowHeight; const num=pageIndex*CASH_MEMO_ITEMS_PER_PAGE+index+1;
         const lines=wrapCashMemoItemName(item.name);
-        const itemText=lines.map((line,lineIndex)=>`<text x="137" y="${y+29+lineIndex*18}" class="body">${esc(line)}</text>`).join("");
+        const itemText=lines.map((line,lineIndex)=>`<text x="122" y="${y+29+lineIndex*18}" class="body">${esc(line)}</text>`).join("");
         const amount=Math.round(item.qty*item.unitPrice*100)/100;
-        rows+=`<line x1="52" y1="${y+rowHeight}" x2="948" y2="${y+rowHeight}" class="rule"/><text x="76" y="${y+29}" text-anchor="middle" class="body">${num}</text>${itemText}<text x="632" y="${y+29}" text-anchor="middle" class="body">${Number(item.qty)}</text><text x="800" y="${y+29}" text-anchor="end" class="body">${esc(formatCurrencyAmount(item.unitPrice))}</text><text x="940" y="${y+29}" text-anchor="end" class="body">${esc(formatCurrencyAmount(amount))}</text>`;
+        rows+=`<line x1="52" y1="${y+rowHeight}" x2="948" y2="${y+rowHeight}" class="rule"/><text x="81" y="${y+29}" text-anchor="middle" class="body">${num}</text>${itemText}<text x="645" y="${y+29}" text-anchor="middle" class="body">${Number(item.qty)}</text><text x="795" y="${y+29}" text-anchor="end" class="body">${esc(formatCurrencyAmount(item.unitPrice))}</text><text x="940" y="${y+29}" text-anchor="end" class="body">${esc(formatCurrencyAmount(amount))}</text>`;
     });
     const lastPage=pageIndex===pages-1;
     const total=lastPage?data.items.reduce((sum,item)=>sum+item.qty*item.unitPrice,0):0;
     const tableBottom=firstY+items.length*rowHeight;
-    const sumBlock=lastPage?`<line x1="52" y1="${tableBottom+26}" x2="948" y2="${tableBottom+26}" class="strong-rule"/><text x="700" y="${tableBottom+65}" text-anchor="end" class="bold">Total</text><text x="940" y="${tableBottom+65}" text-anchor="end" class="bold">${esc(formatCurrencyAmount(total))}</text><text x="948" y="${tableBottom+110}" text-anchor="end" class="body"><tspan class="bold">Signature:</tspan> ${esc(data.signer)}</text>`:"";
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1414" viewBox="0 0 1000 1414"><rect width="1000" height="1414" fill="white"/><style>.body{font:18px Arial,Helvetica,sans-serif;fill:#111}.bold{font-weight:700}.rule{stroke:#333;stroke-width:1}.strong-rule{stroke:#111;stroke-width:2}</style><text x="500" y="92" text-anchor="middle" class="bold" style="font:700 27px Arial">${esc(CASH_MEMO_BUSINESS.name)}</text><text x="500" y="128" text-anchor="middle" class="body">${esc(CASH_MEMO_BUSINESS.address)}</text><text x="500" y="158" text-anchor="middle" class="body">Email: ${esc(CASH_MEMO_BUSINESS.email)}</text><text x="500" y="188" text-anchor="middle" class="body">GSTIN: ${esc(CASH_MEMO_BUSINESS.gstin)}</text><line x1="52" y1="215" x2="948" y2="215" class="strong-rule"/><text x="500" y="260" text-anchor="middle" class="bold" style="font:700 31px Arial">Cash Memo</text><text x="52" y="324" class="body"><tspan class="bold">No.:</tspan> ${esc(data.number)}</text><text x="948" y="324" text-anchor="end" class="body"><tspan class="bold">Date:</tspan> ${esc(data.date)}</text><text x="52" y="372" class="body"><tspan class="bold">In word:</tspan> (${esc(cashMemoNumberWords(data.total))}) only</text><text x="52" y="420" class="body"><tspan class="bold">To:</tspan> ${esc(data.customer)}</text><rect x="52" y="438" width="896" height="38" fill="#f0f0f0" stroke="#222"/><text x="76" y="464" text-anchor="middle" class="bold body">SL.no</text><text x="137" y="464" class="bold body">Items</text><text x="632" y="464" text-anchor="middle" class="bold body">Qty</text><text x="800" y="464" text-anchor="end" class="bold body">Rate</text><text x="940" y="464" text-anchor="end" class="bold body">Amount</text><line x1="52" y1="438" x2="52" y2="${tableBottom}" class="rule"/><line x1="100" y1="438" x2="100" y2="${tableBottom}" class="rule"/><line x1="610" y1="438" x2="610" y2="${tableBottom}" class="rule"/><line x1="655" y1="438" x2="655" y2="${tableBottom}" class="rule"/><line x1="815" y1="438" x2="815" y2="${tableBottom}" class="rule"/><line x1="948" y1="438" x2="948" y2="${tableBottom}" class="rule"/><line x1="52" y1="476" x2="948" y2="476" class="rule"/>${rows}${sumBlock}<text x="500" y="1370" text-anchor="middle" class="body">Page ${pageIndex+1} of ${pages}</text></svg>`;
+    const sumBlock=lastPage?`<line x1="52" y1="${tableBottom+2}" x2="948" y2="${tableBottom+2}" class="strong-rule"/><text x="795" y="${tableBottom+34}" text-anchor="end" class="bold">Total</text><text x="940" y="${tableBottom+34}" text-anchor="end" class="bold">${esc(formatCurrencyAmount(total))}</text><text x="948" y="${tableBottom+88}" text-anchor="end" class="body"><tspan class="bold">Signature:</tspan> ${esc(data.signer)}</text>`:"";
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1414" viewBox="0 0 1000 1414"><rect width="1000" height="1414" fill="white"/><image x="210" y="335" width="580" height="700" preserveAspectRatio="xMidYMid meet" href="${esc(data.logoDataUri)}" opacity="0.25"/><style>.body{font:18px Arial,Helvetica,sans-serif;fill:#111}.bold{font-weight:700}.rule{stroke:#333;stroke-width:1}.strong-rule{stroke:#111;stroke-width:2}</style><text x="500" y="92" text-anchor="middle" class="bold" style="font:700 31px Arial">Cash Memo</text><text x="500" y="130" text-anchor="middle" class="bold" style="font:700 27px Arial">${esc(CASH_MEMO_BUSINESS.name)}</text><text x="500" y="160" text-anchor="middle" class="body">${esc(CASH_MEMO_BUSINESS.address)}</text><text x="500" y="185" text-anchor="middle" class="body">Email: ${esc(CASH_MEMO_BUSINESS.email)}</text><text x="500" y="210" text-anchor="middle" class="body">GSTIN: ${esc(CASH_MEMO_BUSINESS.gstin)}</text><text x="52" y="270" class="body"><tspan class="bold">No.</tspan> ${esc(data.number)}</text><text x="948" y="270" text-anchor="end" class="body"><tspan class="bold">Date:</tspan> ${esc(data.date)}</text><text x="52" y="318" class="body"><tspan class="bold">In word:</tspan> (${esc(cashMemoNumberWords(data.total))}) only</text><text x="52" y="360" class="body"><tspan class="bold">To:</tspan> ${esc(data.customer)}</text><rect x="52" y="385" width="896" height="38" fill="#f0f0f0" stroke="#222"/><text x="81" y="410" text-anchor="middle" class="bold body">SL.no</text><text x="122" y="410" class="bold body">Items</text><text x="645" y="410" text-anchor="middle" class="bold body">Qty</text><text x="795" y="410" text-anchor="end" class="bold body">Rate</text><text x="940" y="410" text-anchor="end" class="bold body">Amount</text><line x1="52" y1="385" x2="52" y2="${tableBottom}" class="rule"/><line x1="110" y1="385" x2="110" y2="${tableBottom}" class="rule"/><line x1="616" y1="385" x2="616" y2="${tableBottom}" class="rule"/><line x1="675" y1="385" x2="675" y2="${tableBottom}" class="rule"/><line x1="805" y1="385" x2="805" y2="${tableBottom}" class="rule"/><line x1="948" y1="385" x2="948" y2="${tableBottom}" class="rule"/><line x1="52" y1="423" x2="948" y2="423" class="rule"/>${rows}${sumBlock}<text x="500" y="1370" text-anchor="middle" class="body">Page ${pageIndex+1} of ${pages}</text></svg>`;
 }
 
 async function downloadCashMemoImages() {
@@ -6244,3 +6300,4 @@ console.error("Could not load Firebase user profile:", error);
 
 </body>
 </html>
+
