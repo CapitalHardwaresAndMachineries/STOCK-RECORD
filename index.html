@@ -2878,7 +2878,7 @@ function formatOrderCycleDate(date = new Date()) {
 
 function formatRequestId(kind, type, sequence, cycleDate = activeOrderSequenceDate) {
     const prefix = kind === "return"
-        ? "RET"
+        ? (type === "Customer Return" ? "CUST-RET" : "SHOP-RET")
         : type === "Customer Order" ? "CUST" : "SHOP";
     const datePart = String(cycleDate || formatOrderCycleDate());
     return `${prefix}-${datePart}-${String(sequence).padStart(3, "0")}`;
