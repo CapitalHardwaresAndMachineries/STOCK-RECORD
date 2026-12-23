@@ -260,7 +260,8 @@ th { background: #f1f5f9; }
 }
 
 /* Wide order tables keep readable columns and scroll inside their own panel. */
-#management .table-wrap[data-category-key] > table {
+#management .table-wrap[data-category-key] > table,
+#customerManagement .table-wrap[data-category-key] > table {
     width: max-content;
     min-width: 1250px;
     table-layout: auto;
@@ -268,6 +269,8 @@ th { background: #f1f5f9; }
 
 #management .table-wrap[data-category-key] th,
 #management .table-wrap[data-category-key] td,
+#customerManagement .table-wrap[data-category-key] th,
+#customerManagement .table-wrap[data-category-key] td,
 #activityList .table-wrap th,
 #activityList .table-wrap td {
     white-space: nowrap;
@@ -1099,6 +1102,53 @@ th { background: #f1f5f9; }
 @media (prefers-reduced-motion: reduce) {
     .loading-progress-fill { animation-duration:3s; }
 }
+
+/* Cash memo pricing */
+.unit-price-editor { display:flex; align-items:center; gap:6px; min-width:150px; }
+.unit-price-editor input { width:104px; min-width:86px; padding:7px 8px; }
+.unit-price-editor button { padding:7px 9px; }
+.customer-order-rate { margin-top:4px; color:#24533c; font-weight:600; }
+.order-submit-row { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+#cashMemoModal[hidden] { display:none !important; }
+.cash-memo-modal { position:fixed; z-index:10000; inset:0; display:flex; justify-content:center; align-items:flex-start; padding:16px; background:rgba(13,24,43,.72); overflow:auto; }
+.cash-memo-modal-card { width:min(940px,100%); max-height:calc(100vh - 32px); overflow:auto; background:#eef1f5; border-radius:12px; padding:14px; box-shadow:0 20px 60px rgba(0,0,0,.35); }
+.cash-memo-modal-heading { display:flex; justify-content:space-between; align-items:center; gap:10px; margin:0 auto 12px; max-width:210mm; }
+.cash-memo-modal-heading h2 { margin:0; }
+.cash-memo-actions { display:flex; justify-content:center; flex-wrap:wrap; gap:10px; margin:12px auto 0; }
+.cash-memo-page { box-sizing:border-box; width:210mm; min-height:297mm; margin:0 auto 14px; padding:12mm; background:white; color:#111; font-family:Arial,Helvetica,sans-serif; font-size:12pt; box-shadow:0 2px 12px rgba(0,0,0,.15); }
+.cash-memo-page h1 { text-align:center; font-size:18pt; margin:2px 0 8px; text-transform:none; }
+.cash-memo-company { text-align:center; line-height:1.28; }
+.cash-memo-company strong { font-size:15pt; }
+.cash-memo-meta { display:flex; justify-content:space-between; gap:16px; margin:20px 0 10px; }
+.cash-memo-meta > div { flex:1; }
+.cash-memo-words { margin:8px 0; }
+.cash-memo-to { margin:10px 0 16px; min-height:22px; }
+.cash-memo-page table { width:100%; border-collapse:collapse; table-layout:fixed; }
+.cash-memo-page th,.cash-memo-page td { border:1px solid #222; padding:7px 6px; vertical-align:top; overflow-wrap:anywhere; }
+.cash-memo-page th { text-align:center; background:#f0f0f0; }
+.cash-memo-page .memo-number { width:8%; text-align:center; }
+.cash-memo-page .memo-item { width:46%; }
+.cash-memo-page .memo-qty { width:10%; text-align:center; }
+.cash-memo-page .memo-rate,.cash-memo-page .memo-amount { width:18%; text-align:right; white-space:nowrap; }
+.cash-memo-total td { font-weight:700; border-top:2px solid #111; }
+.cash-memo-signature { margin-top:26px; text-align:right; }
+.cash-memo-page-number { margin-top:16px; text-align:center; font-size:10pt; color:#555; }
+@media(max-width:700px) {
+    .cash-memo-modal { padding:8px; }
+    .cash-memo-modal-card { max-height:calc(100dvh - 16px); padding:8px; }
+    .cash-memo-page { width:100%; min-height:0; padding:6mm; font-size:10pt; }
+    .cash-memo-page th,.cash-memo-page td { padding:5px 4px; }
+}
+@media print {
+    @page { size:A4 portrait; margin:0; }
+    body * { visibility:hidden !important; }
+    #cashMemoModal,#cashMemoModal * { visibility:visible !important; }
+    #cashMemoModal { position:static !important; display:block !important; inset:auto !important; padding:0 !important; background:#fff !important; overflow:visible !important; }
+    .cash-memo-modal-card { width:auto !important; max-height:none !important; overflow:visible !important; margin:0 !important; padding:0 !important; background:#fff !important; box-shadow:none !important; border-radius:0 !important; }
+    .cash-memo-modal-heading,.cash-memo-actions { display:none !important; }
+    .cash-memo-page { width:210mm !important; height:297mm !important; min-height:297mm !important; margin:0 !important; padding:12mm !important; box-shadow:none !important; page-break-after:always; break-after:page; overflow:hidden !important; }
+    .cash-memo-page:last-child { page-break-after:auto; break-after:auto; }
+}
 </style>
 </head>
 
@@ -1315,6 +1365,7 @@ th { background: #f1f5f9; }
         <button id="updateInventoryButton" class="yellow" type="button" onclick="updateInventoryFromFile()">Update</button>
         <button id="downloadCurrentStockButton" class="green" type="button" onclick="downloadCurrentStock()">Download</button>
     </div>
+    <div class="small" style="margin-top:8px">Add a Unit Price column to enter rates in bulk. If the column is omitted, saved rates are kept; blank cells clear a rate.</div>
     <div id="productImportStatus" class="small" role="status" aria-live="polite" style="margin-top:10px"></div>
 
 </div>
@@ -1407,7 +1458,7 @@ th { background: #f1f5f9; }
         <input id="customerName"
                class="full-width"
                placeholder="Enter customer name"
-               oninput="saveUserOrderDraft()">
+               oninput="cashMemoDraft=null;closeCashMemo();updateOrderSubmitButton();saveUserOrderDraft()">
 
     </div>
 
@@ -1445,6 +1496,9 @@ th { background: #f1f5f9; }
         <div class="order-submit-row">
             <button id="submitOrderButton" class="yellow" onclick="submitOrder()" disabled>
                 Submit Order
+            </button>
+            <button id="generateCashMemoButton" class="blue" type="button" onclick="generateCashMemo()" hidden disabled>
+                Generate Cash Memo
             </button>
         </div>
     </div>
@@ -1604,6 +1658,20 @@ th { background: #f1f5f9; }
 </section>
 
 </main>
+
+<div id="cashMemoModal" class="cash-memo-modal" hidden aria-modal="true" role="dialog" aria-labelledby="cashMemoPreviewTitle">
+    <div class="cash-memo-modal-card">
+        <div class="cash-memo-modal-heading">
+            <h2 id="cashMemoPreviewTitle">Cash Memo Preview</h2>
+            <button class="red" type="button" onclick="closeCashMemo()">Close</button>
+        </div>
+        <div id="cashMemoPages"></div>
+        <div class="cash-memo-actions">
+            <button class="green" type="button" onclick="printCashMemo()">Print / Save PDF</button>
+            <button class="blue" type="button" onclick="downloadCashMemoImages()">Download PNG Images</button>
+        </div>
+    </div>
+</div>
 </div>
 </div>
 
@@ -1677,7 +1745,12 @@ function updateCachedStock(rows) {
         const id = String(row.id);
         const catalogItem = catalogProducts.find(item => String(item.id) === id);
         if (!catalogItem) return;
-        stockById.set(id, {...catalogItem, stock:Number(row.stock) || 0, stockReady:true});
+        stockById.set(id, {
+            ...catalogItem,
+            stock:Number(row.stock) || 0,
+            unitPrice:row.unitPrice == null || row.unitPrice === "" ? null : Number(row.unitPrice),
+            stockReady:true
+        });
         stockCacheTimes.set(id, receivedAt);
     });
     products = catalogProducts.map(item => stockById.get(String(item.id)) ||
@@ -1685,7 +1758,7 @@ function updateCachedStock(rows) {
     const refreshDraftItem = item => {
         const liveProduct = products.find(product => String(product.id) === String(item.id));
         return liveProduct
-            ? {...item, stock:Number(liveProduct.stock || 0), stockReady:Boolean(liveProduct.stockReady)}
+            ? {...item, stock:Number(liveProduct.stock || 0), unitPrice:liveProduct.unitPrice ?? null, stockReady:Boolean(liveProduct.stockReady)}
             : item;
     };
     cart = cart.map(refreshDraftItem);
@@ -1742,6 +1815,7 @@ let popularityTotals = {};
 let popularityTotalsReady = false;
 let popularityMigrationPromise = null;
 let cart = [];
+let cashMemoDraft = null;
 let orderQuantityDrafts = new Map();
 let orderSubmittedAndLocked = false;
 let orderSubmissionInProgress = false;
@@ -2141,6 +2215,8 @@ async function renderInventory(forceStockRefresh = false) {
         <th>Category</th>
     `;
 
+    if (role === "admin") header += "<th>Unit Price</th>";
+
     if (role === "admin") {
         header += "<th>IN / OUT</th>";
     }
@@ -2160,6 +2236,18 @@ async function renderInventory(forceStockRefresh = false) {
             <td class="important-product-name">${escapeHTML(p.name)}</td>
             <td class="important-stock-value">${p.stockReady ? p.stock : "Loading…"}</td>
             <td>${escapeHTML(p.category)}</td>
+
+            ${role === "admin" ? `
+            <td>
+                <div class="unit-price-editor">
+                    <input id="unitPrice-${escapeAttr(p.id)}" type="number" min="0" step="0.01" inputmode="decimal"
+                           value="${p.unitPrice == null ? "" : escapeAttr(p.unitPrice)}"
+                           placeholder="Not set" aria-label="Unit price for ${escapeAttr(p.name)}"
+                           ${p.stockReady ? "" : "disabled"}>
+                    <button class="blue" type="button" onclick="saveProductUnitPrice('${escapeAttr(p.id)}')" ${p.stockReady ? "" : "disabled"}>Save</button>
+                </div>
+            </td>
+            ` : ""}
 
             ${role === "admin" ? `
 
@@ -2184,7 +2272,7 @@ async function renderInventory(forceStockRefresh = false) {
         </tr>
 
         `;
-        }).join("") || `<tr><td colspan="${role === "admin" ? 5 : 4}">No products found.</td></tr>`;
+        }).join("") || `<tr><td colspan="${role === "admin" ? 6 : 4}">No products found.</td></tr>`;
 
     const showingFrom = filtered.length ? startIndex + 1 : 0;
     const showingTo = Math.min(startIndex + INVENTORY_ITEMS_PER_PAGE, filtered.length);
@@ -2213,6 +2301,52 @@ async function renderInventory(forceStockRefresh = false) {
 
 }
 
+
+function formatCurrencyAmount(value) {
+    const amount = Number(value);
+    return Number.isFinite(amount)
+        ? "₹ " + amount.toLocaleString("en-IN", {minimumFractionDigits:2, maximumFractionDigits:2})
+        : "—";
+}
+
+async function saveProductUnitPrice(productId) {
+    if (role !== "admin") return;
+    const input = document.getElementById("unitPrice-" + productId);
+    if (!input) return;
+    const raw = String(input.value || "").trim().replace(/,/g, "");
+    let unitPrice = null;
+    if (raw !== "") {
+        const parsed = Number(raw);
+        const cents = parsed * 100;
+        if (!Number.isFinite(parsed) || parsed < 0 || Math.abs(cents - Math.round(cents)) > 1e-7) {
+            alert("Enter a non-negative unit price with no more than two decimal places, or leave it blank.");
+            input.focus();
+            return;
+        }
+        unitPrice = Math.round(cents) / 100;
+    }
+    const button = input.parentElement?.querySelector("button");
+    if (button) button.disabled = true;
+    try {
+        if (!window.firebaseData?.setProductUnitPrice) throw new Error("Firebase is not ready.");
+        await window.firebaseData.setProductUnitPrice(productId, unitPrice);
+        products = products.map(product => String(product.id) === String(productId) ? {...product, unitPrice} : product);
+        cart = cart.map(item => String(item.id) === String(productId) ? {...item, unitPrice} : item);
+        cashMemoDraft = null;
+        closeCashMemo();
+        stockCacheTimes.set(String(productId), Date.now());
+        if (document.getElementById("productImportStatus")) {
+            document.getElementById("productImportStatus").textContent = `Saved rate for Product ID ${productId}.`;
+        }
+        updateOrderSubmitButton();
+        if (document.getElementById("orderType")?.value === "Customer Order") renderCart();
+    } catch (error) {
+        console.error("Could not save product rate:", error);
+        alert(error.message || "Could not save this rate. Check Firebase access and try again.");
+    } finally {
+        if (button) button.disabled = false;
+    }
+}
 
 function changeInventoryPage(direction) {
     inventoryPage += direction;
@@ -2474,9 +2608,10 @@ async function readInventoryWorkbook(file) {
         id: headers.indexOf("productid"),
         name: headers.indexOf("productname"),
         category: headers.indexOf("category"),
-        stock: stockColumn
+        stock: stockColumn,
+        unitPrice: headers.includes("unitprice") ? headers.indexOf("unitprice") : headers.indexOf("rate")
     };
-    if (Object.values(columns).some(index => index < 0)) {
+    if (columns.id < 0 || columns.name < 0 || columns.category < 0 || columns.stock < 0) {
         throw new Error("Row 1 must contain Product ID, Product Name, Category, and Current Stock (or Opening Stock) headers.");
     }
 
@@ -2496,12 +2631,29 @@ async function readInventoryWorkbook(file) {
         if (!id || !name || !category) issue = "missing Product ID, Product Name, or Category";
         else if (fileIds.has(id.toLowerCase())) issue = `duplicate Product ID ${id} in the file`;
         else if (!stockText || !Number.isSafeInteger(stock) || stock < 0) issue = "Current Stock must be a whole number zero or greater";
+        let unitPrice;
+        if (!issue && columns.unitPrice >= 0) {
+            const priceText = String(row[columns.unitPrice] ?? "").trim().replace(/,/g, "");
+            if (priceText === "") {
+                unitPrice = null;
+            } else {
+                const parsedPrice = Number(priceText);
+                const cents = parsedPrice * 100;
+                if (!Number.isFinite(parsedPrice) || parsedPrice < 0 || Math.abs(cents - Math.round(cents)) > 1e-7) {
+                    issue = "Unit Price must be blank or a non-negative amount with at most two decimal places";
+                } else {
+                    unitPrice = Math.round(cents) / 100;
+                }
+            }
+        }
         if (issue) {
             errors.push(`Row ${rowNumber}: ${issue}`);
             continue;
         }
         fileIds.add(id.toLowerCase());
-        parsedProducts.push({id, name, category, stock});
+        const product = {id, name, category, stock};
+        if (columns.unitPrice >= 0) product.unitPrice = unitPrice;
+        parsedProducts.push(product);
     }
     if (errors.length) {
         throw new Error(`Found ${errors.length} problem${errors.length === 1 ? "" : "s"}. Fix the workbook and select it again. ${errors.slice(0, 8).join("; ")}${errors.length > 8 ? "; …" : ""}`);
@@ -2541,13 +2693,14 @@ async function updateInventoryFromFile() {
         if (catalogMismatch) {
             throw new Error("This workbook's product IDs, names, or categories do not match the GitHub catalogue. Update product_catalog.json on GitHub first, wait for it to publish, then upload the stock workbook again.");
         }
-        const normalizedInventory = incomingProducts.map(product => ({
-            ...catalogById.get(String(product.id)),
-            stock:product.stock
-        }));
+        const normalizedInventory = incomingProducts.map(product => {
+            const normalized = {...catalogById.get(String(product.id)), stock:product.stock};
+            if (Object.prototype.hasOwnProperty.call(product, "unitPrice")) normalized.unitPrice = product.unitPrice;
+            return normalized;
+        });
         const confirmUpdate = confirm(
             `Replace Firebase stock quantities for ${currentCount} products using ${normalizedInventory.length} rows from this workbook?\n\n` +
-            `This changes Firebase inventory only. The GitHub catalogue, orders, and history stay unchanged.`
+            `This changes Firebase stock and any Unit Price values in the workbook. The GitHub catalogue, orders, and history stay unchanged.`
         );
         if (!confirmUpdate) {
             status.textContent = "Update cancelled. Current inventory was not changed.";
@@ -2561,7 +2714,14 @@ async function updateInventoryFromFile() {
             normalizedInventory,
             progress => { status.textContent = progress; }
         );
-        products = normalizedInventory.map(product => ({...product, stockReady:true}));
+        products = (result.products || normalizedInventory).map(product => ({...product, stockReady:true}));
+        const updatedProductsById = new Map(products.map(product => [String(product.id), product]));
+        cart = cart.map(item => {
+            const updated = updatedProductsById.get(String(item.id));
+            return updated ? {...item, stock:updated.stock, unitPrice:updated.unitPrice ?? null, stockReady:true} : item;
+        });
+        cashMemoDraft = null;
+        closeCashMemo();
         stockCacheTimes = new Map(products.map(product => [String(product.id), Date.now()]));
         inventoryPage = 1;
         document.getElementById("inventorySearch").value = "";
@@ -2595,18 +2755,22 @@ async function downloadCurrentStock() {
         await ensureXLSXLoaded();
         status.textContent = "Downloading current stock from Firebase…";
         const stockRows = await window.firebaseData.getAllProductStocks();
-        const stockById = new Map(stockRows.map(product => [String(product.id), Number(product.stock) || 0]));
+        const stockById = new Map(stockRows.map(product => [String(product.id), product]));
         const rows = [
-            ["Product ID", "Product Name", "Current Stock", "Category"],
+            ["Product ID", "Product Name", "Current Stock", "Category", "Unit Price"],
             ...[...catalogProducts]
                 .sort((a, b) => String(a.id).localeCompare(String(b.id), undefined, {numeric:true}))
-                .map(product => [String(product.id), product.name, stockById.get(String(product.id)) ?? 0, product.category])
+                .map(product => {
+                    const live = stockById.get(String(product.id));
+                    return [String(product.id), product.name, Number(live?.stock) || 0, product.category,
+                        live?.unitPrice == null || live.unitPrice === "" ? "" : Number(live.unitPrice)];
+                })
         ];
         const sheet = window.XLSX.utils.aoa_to_sheet(rows);
         const workbook = window.XLSX.utils.book_new();
         window.XLSX.utils.book_append_sheet(workbook, sheet, "Current Stock");
         window.XLSX.writeFile(workbook, "Current_Stock.xlsx");
-        status.textContent = `Downloaded ${catalogProducts.length} products with current stock from Firebase. Edit stock quantities, then use Update.`;
+        status.textContent = `Downloaded ${catalogProducts.length} products with current stock and saved rates from Firebase. Edit quantities or Unit Price, then use Update.`;
     } catch (error) {
         console.error("Could not download current Firebase stock:", error);
         status.textContent = error.message || "Could not download current stock from Firebase. Check your connection and try again.";
@@ -2627,8 +2791,12 @@ function toggleCustomer() {
 
     if (type !== "Customer Order") {
         document.getElementById("customerName").value = "";
+        cashMemoDraft = null;
+        closeCashMemo();
     }
     clearSearchInput("orderSearch", false);
+    renderCart();
+    updateOrderSubmitButton();
     saveUserOrderDraft();
 
 }
@@ -2861,6 +3029,10 @@ function renderCart() {
                 <div class="small">
                     ${escapeHTML(p.id)} · Available: ${p.stockReady ? p.stock : catalogProducts.some(product => String(product.id) === String(p.id)) ? "Checking live stock…" : "No longer in inventory"}
                 </div>
+                ${document.getElementById("orderType")?.value === "Customer Order" ? `
+                    <div class="small customer-order-rate">
+                        ${p.unitPrice == null ? "Rate not set" : `Rate: ${escapeHTML(formatCurrencyAmount(p.unitPrice))} · Amount: ${escapeHTML(formatCurrencyAmount(Number(p.unitPrice) * Number(p.qty)))}`}
+                    </div>` : ""}
             </div>
 
             <input type="number"
@@ -2893,11 +3065,24 @@ function renderCart() {
 function updateOrderSubmitButton() {
     const button = document.getElementById("submitOrderButton");
     if (!button) return;
+    const customerOrder = document.getElementById("orderType")?.value === "Customer Order";
     const submitted = orderSubmittedAndLocked;
+    const pricesReady = cart.every(item => item.unitPrice != null && Number.isFinite(Number(item.unitPrice)) && Number(item.unitPrice) >= 0);
     button.classList.toggle("green", submitted);
     button.classList.toggle("yellow", !submitted);
-    button.textContent = submitted ? "Submitted ✓" : "Submit Order";
-    button.disabled = submitted || orderSubmissionInProgress || cart.length === 0 || cart.some(item => !item.stockReady) || !orderSequenceReady;
+    button.textContent = submitted ? (customerOrder ? "Confirmed ✓" : "Submitted ✓") : (customerOrder ? "Confirm Order" : "Submit Order");
+    if (cashMemoDraft && cashMemoDraft.signature !== getCashMemoSignature()) {
+        cashMemoDraft = null;
+        closeCashMemo();
+    }
+    const memoReady = customerOrder && cashMemoDraft && cashMemoDraft.signature === getCashMemoSignature();
+    button.disabled = submitted || orderSubmissionInProgress || cart.length === 0 || cart.some(item => !item.stockReady) || !orderSequenceReady || (customerOrder && (!pricesReady || !memoReady));
+
+    const memoButton = document.getElementById("generateCashMemoButton");
+    if (memoButton) {
+        memoButton.hidden = !customerOrder;
+        memoButton.disabled = cart.length === 0 || orderSubmissionInProgress || orderSubmittedAndLocked || !orderSequenceReady || !document.getElementById("customerName")?.value.trim() || !pricesReady;
+    }
 }
 
 
@@ -3212,6 +3397,14 @@ async function submitOrder() {
         alert("Enter customer name.");
         return;
     }
+    if (type === "Customer Order" && cart.some(item => item.unitPrice == null || !Number.isFinite(Number(item.unitPrice)) || Number(item.unitPrice) < 0)) {
+        alert("Enter a Unit Price for every item in Inventory before confirming this customer order.");
+        return;
+    }
+    if (type === "Customer Order" && (!cashMemoDraft || cashMemoDraft.signature !== getCashMemoSignature())) {
+        alert("Generate or refresh the cash memo after making changes, then confirm the customer order.");
+        return;
+    }
 
     const lockedOrderItems = cart.filter(item =>
         isProductLockedForManagement(item.id, "order", type)
@@ -3251,6 +3444,7 @@ async function submitOrder() {
             name:p.name,
             category:p.category,
             qty:p.qty,
+            ...(type === "Customer Order" ? {unitPrice:Number(p.unitPrice), lineTotal:Math.round(Number(p.unitPrice) * Number(p.qty) * 100) / 100} : {}),
             note:String(p.note || "").trim(),
             status:"Pending",
             adminApproved:false
@@ -3277,6 +3471,8 @@ async function submitOrder() {
     addActivity("Submitted " + order.id);
 
     cart = [];
+    cashMemoDraft = null;
+    closeCashMemo();
     orderQuantityDrafts.clear();
 
     renderCart();
@@ -4989,6 +5185,164 @@ setInterval(() => {
     }
 }, 60000);
 
+
+const CASH_MEMO_ITEMS_PER_PAGE = 12;
+const CASH_MEMO_BUSINESS = {
+    name:"CAPITAL HARDWARES & MACHINERIES",
+    address:"G-57, Chanmari, Aizawl, Mizoram (796007)",
+    email:"cap.machineries@gmail.com",
+    gstin:"15AIGPH2528C1ZT"
+};
+
+function getCashMemoSignature() {
+    const customer = String(document.getElementById("customerName")?.value || "").trim();
+    const orderId = orderSequenceReady
+        ? formatRequestId("order", "Customer Order", activeOrderSequence)
+        : "";
+    return JSON.stringify({
+        customer,
+        orderId,
+        items:cart.map(item => ({id:String(item.id), qty:Number(item.qty), unitPrice:item.unitPrice == null ? null : Number(item.unitPrice)}))
+    });
+}
+
+function cashMemoNumberWords(value) {
+    const ones=["zero","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen","nineteen"];
+    const tens=["","","twenty","thirty","forty","fifty","sixty","seventy","eighty","ninety"];
+    const underThousand=n=>{
+        const parts=[]; const h=Math.floor(n/100); const rest=n%100;
+        if(h)parts.push(ones[h]+" hundred");
+        if(rest<20&&rest)parts.push(ones[rest]);
+        else if(rest){parts.push(tens[Math.floor(rest/10)]+(rest%10?" "+ones[rest%10]:""));}
+        return parts.join(" ");
+    };
+    let amount=Math.max(0,Math.round(Number(value||0)*100));
+    const rupees=Math.floor(amount/100), paise=amount%100;
+    let n=rupees; const parts=[];
+    const units=[[10000000,"crore"],[100000,"lakh"],[1000,"thousand"],[100,"hundred"]];
+    for(const [size,label] of units){
+        if(n>=size){const count=Math.floor(n/size); parts.push(underThousand(count)+" "+label); n%=size;}
+    }
+    if(n)parts.push(underThousand(n));
+    const rupeeWords=(parts.join(" ")||"zero")+" rupees";
+    return paise ? `${rupeeWords} and ${underThousand(paise)} paise` : rupeeWords;
+}
+
+function cashMemoText(value) {
+    return String(value ?? "").replace(/[&<>"']/g, character => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[character]));
+}
+
+function renderCashMemoPages(data) {
+    const chunks=[];
+    for(let i=0;i<data.items.length;i+=CASH_MEMO_ITEMS_PER_PAGE)chunks.push(data.items.slice(i,i+CASH_MEMO_ITEMS_PER_PAGE));
+    if(!chunks.length)chunks.push([]);
+    const totalPages=chunks.length;
+    document.getElementById("cashMemoPages").innerHTML=chunks.map((items,pageIndex)=>{
+        const isLast=pageIndex===totalPages-1;
+        const rows=items.map((item,index)=>{
+            const lineTotal=Math.round(Number(item.unitPrice)*Number(item.qty)*100)/100;
+            return `<tr><td class="memo-number">${pageIndex*CASH_MEMO_ITEMS_PER_PAGE+index+1}</td><td class="memo-item">${cashMemoText(item.name)}</td><td class="memo-qty">${Number(item.qty)}</td><td class="memo-rate">${cashMemoText(formatCurrencyAmount(item.unitPrice))}</td><td class="memo-amount">${cashMemoText(formatCurrencyAmount(lineTotal))}</td></tr>`;
+        }).join("");
+        const total=isLast?data.items.reduce((sum,item)=>sum+Number(item.unitPrice)*Number(item.qty),0):null;
+        return `<section class="cash-memo-page">
+            <div class="cash-memo-company"><strong>${cashMemoText(CASH_MEMO_BUSINESS.name)}</strong><br>${cashMemoText(CASH_MEMO_BUSINESS.address)}<br>Email: ${cashMemoText(CASH_MEMO_BUSINESS.email)}<br>GSTIN: ${cashMemoText(CASH_MEMO_BUSINESS.gstin)}</div>
+            <h1>Cash Memo</h1>
+            <div class="cash-memo-meta"><div><strong>No.:</strong> ${cashMemoText(data.number)}</div><div style="text-align:right"><strong>Date:</strong> ${cashMemoText(data.date)}</div></div>
+            <div class="cash-memo-words"><strong>In word:</strong> (${cashMemoText(cashMemoNumberWords(data.total))}) only</div>
+            <div class="cash-memo-to"><strong>To:</strong> ${cashMemoText(data.customer)}</div>
+            <table><thead><tr><th class="memo-number">SL.no</th><th class="memo-item">Items</th><th class="memo-qty">Qty</th><th class="memo-rate">Rate</th><th class="memo-amount">Amount</th></tr></thead><tbody>${rows}</tbody>
+            ${isLast?`<tfoot><tr class="cash-memo-total"><td colspan="4" style="text-align:right">Total</td><td class="memo-amount">${cashMemoText(formatCurrencyAmount(total))}</td></tr></tfoot>`:""}</table>
+            ${isLast?`<div class="cash-memo-signature"><strong>Signature:</strong> ${cashMemoText(data.signer)}</div>`:""}
+            <div class="cash-memo-page-number">Page ${pageIndex+1} of ${totalPages}</div>
+        </section>`;
+    }).join("");
+}
+
+function generateCashMemo() {
+    if(document.getElementById("orderType")?.value!=="Customer Order")return;
+    const customer=String(document.getElementById("customerName")?.value||"").trim();
+    if(!customer){alert("Enter customer name before generating the cash memo.");return;}
+    if(!cart.length){alert("Add at least one item before generating the cash memo.");return;}
+    const missing=cart.filter(item=>item.unitPrice==null||!Number.isFinite(Number(item.unitPrice))||Number(item.unitPrice)<0);
+    if(missing.length){alert(`Set a Unit Price in Inventory for: ${missing.map(item=>item.id+" "+item.name).join(", ")}.`);return;}
+    if(!orderSequenceReady){alert("The order number is still loading. Try again in a moment.");return;}
+    const items=cart.map(item=>({id:String(item.id),name:String(item.name),qty:Number(item.qty),unitPrice:Number(item.unitPrice)}));
+    const total=items.reduce((sum,item)=>sum+item.qty*item.unitPrice,0);
+    cashMemoDraft={
+        number:formatRequestId("order","Customer Order",activeOrderSequence),
+        date:formatDateTime12h(new Date()),customer,items,total,
+        signer:String(signedInIdentity.displayName || signedInIdentity.email || "").trim(),
+        signature:getCashMemoSignature()
+    };
+    renderCashMemoPages(cashMemoDraft);
+    const modal=document.getElementById("cashMemoModal");
+    modal.hidden=false;
+    updateOrderSubmitButton();
+}
+
+function closeCashMemo() {
+    const modal=document.getElementById("cashMemoModal");
+    if(modal)modal.hidden=true;
+}
+
+function printCashMemo() {
+    if(!cashMemoDraft)return;
+    window.print();
+}
+
+function escapeSvgText(value) {
+    return String(value??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;");
+}
+
+function wrapCashMemoItemName(value,maxChars=42,maxLines=2) {
+    const words=String(value??"").split(/\s+/); const lines=[]; let line="";
+    words.forEach(word=>{
+        const next=line?line+" "+word:word;
+        if(next.length>maxChars&&line){lines.push(line);line=word;}else line=next;
+    });
+    if(line)lines.push(line);
+    if(lines.length>maxLines){lines.length=maxLines;lines[maxLines-1]=lines[maxLines-1].slice(0,Math.max(0,maxChars-1))+"…";}
+    return lines;
+}
+
+function cashMemoSvgPage(data,pageIndex) {
+    const pages=Math.max(1,Math.ceil(data.items.length/CASH_MEMO_ITEMS_PER_PAGE));
+    const items=data.items.slice(pageIndex*CASH_MEMO_ITEMS_PER_PAGE,(pageIndex+1)*CASH_MEMO_ITEMS_PER_PAGE);
+    const firstY=476,rowHeight=47;
+    const esc=escapeSvgText;
+    let rows="";
+    items.forEach((item,index)=>{
+        const y=firstY+index*rowHeight; const num=pageIndex*CASH_MEMO_ITEMS_PER_PAGE+index+1;
+        const lines=wrapCashMemoItemName(item.name);
+        const itemText=lines.map((line,lineIndex)=>`<text x="137" y="${y+29+lineIndex*18}" class="body">${esc(line)}</text>`).join("");
+        const amount=Math.round(item.qty*item.unitPrice*100)/100;
+        rows+=`<line x1="52" y1="${y+rowHeight}" x2="948" y2="${y+rowHeight}" class="rule"/><text x="76" y="${y+29}" text-anchor="middle" class="body">${num}</text>${itemText}<text x="632" y="${y+29}" text-anchor="middle" class="body">${Number(item.qty)}</text><text x="800" y="${y+29}" text-anchor="end" class="body">${esc(formatCurrencyAmount(item.unitPrice))}</text><text x="940" y="${y+29}" text-anchor="end" class="body">${esc(formatCurrencyAmount(amount))}</text>`;
+    });
+    const lastPage=pageIndex===pages-1;
+    const total=lastPage?data.items.reduce((sum,item)=>sum+item.qty*item.unitPrice,0):0;
+    const tableBottom=firstY+items.length*rowHeight;
+    const sumBlock=lastPage?`<line x1="52" y1="${tableBottom+26}" x2="948" y2="${tableBottom+26}" class="strong-rule"/><text x="700" y="${tableBottom+65}" text-anchor="end" class="bold">Total</text><text x="940" y="${tableBottom+65}" text-anchor="end" class="bold">${esc(formatCurrencyAmount(total))}</text><text x="948" y="${tableBottom+110}" text-anchor="end" class="body"><tspan class="bold">Signature:</tspan> ${esc(data.signer)}</text>`:"";
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1414" viewBox="0 0 1000 1414"><rect width="1000" height="1414" fill="white"/><style>.body{font:18px Arial,Helvetica,sans-serif;fill:#111}.bold{font-weight:700}.rule{stroke:#333;stroke-width:1}.strong-rule{stroke:#111;stroke-width:2}</style><text x="500" y="92" text-anchor="middle" class="bold" style="font:700 27px Arial">${esc(CASH_MEMO_BUSINESS.name)}</text><text x="500" y="128" text-anchor="middle" class="body">${esc(CASH_MEMO_BUSINESS.address)}</text><text x="500" y="158" text-anchor="middle" class="body">Email: ${esc(CASH_MEMO_BUSINESS.email)}</text><text x="500" y="188" text-anchor="middle" class="body">GSTIN: ${esc(CASH_MEMO_BUSINESS.gstin)}</text><line x1="52" y1="215" x2="948" y2="215" class="strong-rule"/><text x="500" y="260" text-anchor="middle" class="bold" style="font:700 31px Arial">Cash Memo</text><text x="52" y="324" class="body"><tspan class="bold">No.:</tspan> ${esc(data.number)}</text><text x="948" y="324" text-anchor="end" class="body"><tspan class="bold">Date:</tspan> ${esc(data.date)}</text><text x="52" y="372" class="body"><tspan class="bold">In word:</tspan> (${esc(cashMemoNumberWords(data.total))}) only</text><text x="52" y="420" class="body"><tspan class="bold">To:</tspan> ${esc(data.customer)}</text><rect x="52" y="438" width="896" height="38" fill="#f0f0f0" stroke="#222"/><text x="76" y="464" text-anchor="middle" class="bold body">SL.no</text><text x="137" y="464" class="bold body">Items</text><text x="632" y="464" text-anchor="middle" class="bold body">Qty</text><text x="800" y="464" text-anchor="end" class="bold body">Rate</text><text x="940" y="464" text-anchor="end" class="bold body">Amount</text><line x1="52" y1="438" x2="52" y2="${tableBottom}" class="rule"/><line x1="100" y1="438" x2="100" y2="${tableBottom}" class="rule"/><line x1="610" y1="438" x2="610" y2="${tableBottom}" class="rule"/><line x1="655" y1="438" x2="655" y2="${tableBottom}" class="rule"/><line x1="815" y1="438" x2="815" y2="${tableBottom}" class="rule"/><line x1="948" y1="438" x2="948" y2="${tableBottom}" class="rule"/><line x1="52" y1="476" x2="948" y2="476" class="rule"/>${rows}${sumBlock}<text x="500" y="1370" text-anchor="middle" class="body">Page ${pageIndex+1} of ${pages}</text></svg>`;
+}
+
+async function downloadCashMemoImages() {
+    if(!cashMemoDraft)return;
+    const pages=Math.max(1,Math.ceil(cashMemoDraft.items.length/CASH_MEMO_ITEMS_PER_PAGE));
+    const stem=String(cashMemoDraft.number).replace(/[^A-Za-z0-9-]+/g,"-");
+    for(let pageIndex=0;pageIndex<pages;pageIndex++){
+        const svgBlob=new Blob([cashMemoSvgPage(cashMemoDraft,pageIndex)],{type:"image/svg+xml;charset=utf-8"});
+        const svgUrl=URL.createObjectURL(svgBlob); const image=new Image();
+        try{
+            await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject;image.src=svgUrl;});
+            const canvas=document.createElement("canvas");canvas.width=2000;canvas.height=2828;
+            const context=canvas.getContext("2d");context.fillStyle="#fff";context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(image,0,0,canvas.width,canvas.height);
+            const png=await new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error("Could not create PNG image.")),"image/png"));
+            const link=document.createElement("a");const pngUrl=URL.createObjectURL(png);link.href=pngUrl;link.download=`Cash_Memo_${stem}_Page_${pageIndex+1}.png`;document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(pngUrl);
+        }catch(error){console.error("Could not download cash memo image:",error);alert("Could not create the cash memo PNG. Try Print / Save PDF instead.");break;}
+        finally{URL.revokeObjectURL(svgUrl);}
+    }
+}
+
 </script>
 
 <script type="module">
@@ -5116,6 +5470,7 @@ window.firebaseSignOut = async () => {
 };
 window.firebaseData = {
   setProduct: product => setDoc(doc(db, "products", product.id), product),
+  setProductUnitPrice: (productId, unitPrice) => setDoc(doc(db, "products", productId), {id:productId, unitPrice}, {merge:true}),
   adjustStock: (productId, quantity, movement) => runTransaction(db, async transaction => {
     const productRef = doc(db, "products", productId);
     const snapshot = await transaction.get(productRef);
@@ -5304,7 +5659,13 @@ window.firebaseData = {
   }),
   replaceProductInventory: async (productsToSave, onProgress) => {
     const existingSnapshot = await getDocs(collection(db, "products"));
-    const newIds = new Set(productsToSave.map(product => String(product.id)));
+    const existingById = new Map(existingSnapshot.docs.map(item => [item.id, item.data()]));
+    const productsWithPrices = productsToSave.map(product => {
+      const previous = existingById.get(String(product.id)) || {};
+      const hasIncomingPrice = Object.prototype.hasOwnProperty.call(product, "unitPrice");
+      return {...product, unitPrice:hasIncomingPrice ? product.unitPrice : (previous.unitPrice ?? null)};
+    });
+    const newIds = new Set(productsWithPrices.map(product => String(product.id)));
     const removedIds = existingSnapshot.docs.map(item => item.id).filter(id => !newIds.has(id));
     const chunkSize = 300;
     let saved = 0;
@@ -5312,13 +5673,13 @@ window.firebaseData = {
 
     try {
       // Save the new stock first; only then delete products absent from the file.
-      for (let offset = 0; offset < productsToSave.length; offset += chunkSize) {
-        const chunk = productsToSave.slice(offset, offset + chunkSize);
+      for (let offset = 0; offset < productsWithPrices.length; offset += chunkSize) {
+        const chunk = productsWithPrices.slice(offset, offset + chunkSize);
         const batch = writeBatch(db);
         chunk.forEach(product => batch.set(doc(db, "products", product.id), product));
         await batch.commit();
         saved += chunk.length;
-        if (onProgress) onProgress(`Importing workbook rows… ${saved} of ${productsToSave.length}`);
+        if (onProgress) onProgress(`Importing workbook rows… ${saved} of ${productsWithPrices.length}`);
       }
       for (let offset = 0; offset < removedIds.length; offset += chunkSize) {
         const chunk = removedIds.slice(offset, offset + chunkSize);
@@ -5328,7 +5689,7 @@ window.firebaseData = {
         removed += chunk.length;
         if (onProgress) onProgress(`Removing products absent from the workbook… ${removed} of ${removedIds.length}`);
       }
-      return {updated:saved, removed};
+      return {updated:saved, removed, products:productsWithPrices};
     } catch (error) {
       error.message = `Inventory replacement stopped after deleting ${removed} old product records and importing ${saved} new rows. The inventory may be incomplete. Select the same workbook and press Update again to finish. ${error.message || "Check Firebase access."}`;
       throw error;
