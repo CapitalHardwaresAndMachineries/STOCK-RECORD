@@ -5616,22 +5616,16 @@ function memoFileAction(action,format){
     }
     const number=normalizeMemoWhatsApp(cashMemoDraft.contact);
     if(!number){memoStatus("Enter a valid customer contact before sending (10-digit Indian mobile or international + country code).");return;}
-    // A regular website cannot automatically attach files to a specified WhatsApp recipient.
-    // Native share provides files without any caption; the person chooses WhatsApp and the recipient.
-    if(typeof navigator.share==="function" && typeof navigator.canShare==="function"){
-        let supported=false;try{supported=navigator.canShare({files});}catch{}
-        if(supported){
-            memoStatus("Choose WhatsApp, then select +"+number+". No caption is included.");
-            navigator.share({files}).then(()=>memoStatus("Share completed. WhatsApp controls delivery to the selected recipient.")).catch(error=>{
-                if(error.name==="AbortError"){memoStatus("Share cancelled. Nothing was sent by this app.");return;}
-                createMemoFileLinks(files,"Download the memo, open the customer’s WhatsApp chat, and attach the file(s) without a caption.",number);
-            });
-            return;
-        }
-    }
-    const status=createMemoFileLinks(files,"Customer WhatsApp chat: attach the downloaded memo file(s) without a caption. If the chat does not open, use the link below.",number);
-    if(files.length===1)status.querySelector("a").click();
-    window.open("https://wa.me/"+number,"_blank","noopener,noreferrer");
+    // WhatsApp Click to Chat opens the specified number without saving it.
+    // It accepts text, not file attachments; never send or include a caption.
+    const status=createMemoFileLinks(files,
+        "WhatsApp chat for +"+number+". Attach the downloaded "+(format==="pdf"?"PDF":"picture(s)")+" using WhatsApp’s attachment button, then send. If the chat does not open, use the link below.",number);
+    if(files.length===1)status.querySelector("a[download]").click();
+    // The link remains available if the browser blocks opening a new tab.
+    // One destination only, directly from the user’s click; no share-sheet contact search.
+    const chatLink=status.querySelector('a[href^="https://wa.me/"]');
+    if(chatLink)chatLink.click();
+
 }
 
 </script>
