@@ -1117,28 +1117,31 @@ th { background: #f1f5f9; }
 .cash-memo-modal-heading { display:flex; justify-content:space-between; align-items:center; gap:10px; margin:0 auto 12px; max-width:210mm; }
 .cash-memo-modal-heading h2 { margin:0; }
 .cash-memo-actions { display:flex; justify-content:center; flex-wrap:wrap; gap:10px; margin:12px auto 0; }
-.cash-memo-page { box-sizing:border-box; position:relative; isolation:isolate; overflow:hidden; width:210mm; height:228.6mm; min-height:228.6mm; margin:0 auto 14px; padding:8mm 10mm 12mm; background:#fff; color:#111; font-family:Arial,Helvetica,sans-serif; font-size:11pt; box-shadow:0 2px 12px rgba(0,0,0,.15); }
-.cash-memo-watermark { position:absolute; z-index:0; left:50%; top:50%; width:58%; height:auto; transform:translate(-50%,-50%); opacity:.08; pointer-events:none; }
+.cash-memo-page { box-sizing:border-box; position:relative; isolation:isolate; overflow:hidden; width:210mm; height:var(--memo-page-height,228.6mm); min-height:var(--memo-page-height,228.6mm); margin:0 auto 14px; padding:7mm 10mm 12mm; background:#fff; color:#111; font-family:Arial,Helvetica,sans-serif; font-size:10.5pt; box-shadow:0 2px 12px rgba(0,0,0,.15); }
+.cash-memo-watermark { position:absolute; z-index:0; left:50%; top:50%; width:58%; height:auto; transform:translate(-50%,-50%); opacity:.075; pointer-events:none; }
 .cash-memo-page > :not(.cash-memo-watermark) { position:relative; z-index:1; }
-.cash-memo-top { margin-top:var(--memo-header-shift,0mm); }
-.cash-memo-page h1 { text-align:center; font-size:17pt; margin:0 0 5px; text-transform:none; }
-.cash-memo-company { text-align:center; line-height:1.22; }
-.cash-memo-company strong { font-size:14pt; }
-.cash-memo-meta { display:flex; justify-content:space-between; gap:16px; margin:14px 0 0; }
+.cash-memo-top { margin:0; }
+.cash-memo-page h1 { text-align:center; font-size:16pt; margin:0 0 4px; text-transform:none; }
+.cash-memo-company { text-align:center; line-height:1.18; }
+.cash-memo-company strong { font-size:13pt; }
+.cash-memo-meta { display:flex; justify-content:space-between; gap:16px; margin:10px 0 0; }
 .cash-memo-meta > div { flex:1; }
-.cash-memo-page table { width:100%; margin-top:var(--memo-table-shift,0mm); border-collapse:collapse; table-layout:fixed; background:transparent; }
-.cash-memo-page th,.cash-memo-page td { border:1px solid #222; padding:5px 5px; vertical-align:middle; overflow-wrap:anywhere; background:transparent; }
-.cash-memo-page th { text-align:center; background:#f0f0f0; }
+.cash-memo-page table { width:100%; height:104mm; margin-top:0; border-collapse:collapse; table-layout:fixed; background:transparent; }
+.cash-memo-page th,.cash-memo-page td { border-left:1px solid #222; border-right:1px solid #222; padding:4px 5px; vertical-align:middle; overflow-wrap:anywhere; background:transparent; }
+.cash-memo-page th { text-align:center; background:#f0f0f0; border-top:1px solid #222; border-bottom:1px solid #222; }
 .cash-memo-page .memo-number { width:6.5%; text-align:center; white-space:nowrap; }
 .cash-memo-page .memo-item { width:56.5%; }
 .cash-memo-page .memo-qty { width:6.5%; text-align:center; }
 .cash-memo-page .memo-rate { width:14.5%; text-align:right; white-space:nowrap; }
 .cash-memo-page .memo-amount { width:16%; text-align:right; white-space:nowrap; }
-.cash-memo-page .memo-flex-spacer td { height:var(--memo-spacer-height,0mm); padding:0; }
-.cash-memo-total td { font-weight:700; border-top:2px solid #111; }
-.cash-memo-words { margin:7px 0 0; }
-.cash-memo-to { margin:7px 0 0; min-height:18px; }
-.cash-memo-signature { margin-top:24px; text-align:right; }
+.cash-memo-page tbody tr { height:7mm; }
+.cash-memo-page tbody td { height:7mm; padding-top:0; padding-bottom:0; border-top:0; border-bottom:0; }
+.cash-memo-page tbody tr:last-child td { border-bottom:1px solid #222; }
+.cash-memo-total td { font-weight:700; border-top:2px solid #111; border-bottom:1px solid #222; }
+.cash-memo-words { margin:6px 0 0; }
+.cash-memo-to { margin:5px 0 0; min-height:18px; }
+.cash-memo-address { margin:3px 0 0; white-space:pre-line; overflow-wrap:anywhere; }
+.cash-memo-signature { margin-top:18px; text-align:right; }
 .cash-memo-page-number { position:absolute !important; z-index:2 !important; left:0; right:0; bottom:4mm; margin:0; text-align:center; font-size:9pt; color:#555; }
 @media(max-width:700px) {
     .cash-memo-modal { padding:8px; }
@@ -1152,7 +1155,7 @@ th { background: #f1f5f9; }
     #cashMemoModal { position:static !important; display:block !important; inset:auto !important; padding:0 !important; background:#fff !important; overflow:visible !important; }
     .cash-memo-modal-card { width:auto !important; max-height:none !important; overflow:visible !important; margin:0 !important; padding:0 !important; background:#fff !important; box-shadow:none !important; border-radius:0 !important; }
     .cash-memo-modal-heading,.cash-memo-actions { display:none !important; }
-    .cash-memo-page { width:210mm !important; height:228.6mm !important; min-height:228.6mm !important; margin:0 !important; padding:8mm 10mm 12mm !important; box-shadow:none !important; page-break-after:always; break-after:page; overflow:hidden !important; }
+    .cash-memo-page { width:210mm !important; height:var(--memo-page-height,228.6mm) !important; min-height:var(--memo-page-height,228.6mm) !important; margin:0 !important; padding:7mm 10mm 12mm !important; box-shadow:none !important; page-break-after:always; break-after:page; overflow:hidden !important; }
     .cash-memo-page:last-child { page-break-after:auto; break-after:auto; }
 }
 </style>
@@ -1463,8 +1466,13 @@ th { background: #f1f5f9; }
 
         <input id="customerName"
                class="full-width"
-               placeholder="Enter customer name"
+               placeholder="Enter buyer name"
                oninput="cashMemoDraft=null;closeCashMemo();updateOrderSubmitButton();saveUserOrderDraft()">
+
+        <label for="customerAddress" style="display:block;margin-top:10px">Buyer Address (optional)</label>
+        <textarea id="customerAddress" class="full-width" rows="2" maxlength="180"
+                  placeholder="Enter buyer address (optional)"
+                  oninput="cashMemoDraft=null;closeCashMemo();updateOrderSubmitButton();saveUserOrderDraft()"></textarea>
 
     </div>
 
@@ -1874,6 +1882,7 @@ function saveUserOrderDraft() {
         const draft = {
             orderType: document.getElementById("orderType")?.value || "Shop Order",
             customerName: document.getElementById("customerName")?.value || "",
+            customerAddress: document.getElementById("customerAddress")?.value || "",
             returnType: document.getElementById("returnType")?.value || "Shop Return",
             returnCustomerName: document.getElementById("returnCustomerName")?.value || "",
             cart: cart.map(item => ({id:item.id, name:item.name, category:item.category, qty:item.qty, note:item.note || ""})),
@@ -1914,6 +1923,7 @@ function restoreUserOrderDraft() {
     document.getElementById("orderType").value = "Shop Order";
     document.getElementById("returnType").value = "Shop Return";
     document.getElementById("customerName").value = "";
+    document.getElementById("customerAddress").value = "";
     document.getElementById("returnCustomerName").value = "";
     try {
         const draft = JSON.parse(localStorage.getItem(key) || "null");
@@ -1926,6 +1936,7 @@ function restoreUserOrderDraft() {
         if (draft && orderType && ["Shop Order", "Customer Order"].includes(draft.orderType)) orderType.value = draft.orderType;
         if (draft && returnType && ["Shop Return", "Customer Return"].includes(draft.returnType)) returnType.value = draft.returnType;
         document.getElementById("customerName").value = String(draft?.customerName || "");
+        document.getElementById("customerAddress").value = String(draft?.customerAddress || "");
         document.getElementById("returnCustomerName").value = String(draft?.returnCustomerName || "");
         toggleCustomer();
         toggleReturnCustomer();
@@ -2144,6 +2155,7 @@ function resetPageSearch(pageId) {
         if (!cart.length) {
             document.getElementById("orderType").value = "Shop Order";
             document.getElementById("customerName").value = "";
+            document.getElementById("customerAddress").value = "";
             toggleCustomer();
         }
     } else if (pageId === "returns") {
@@ -2818,6 +2830,7 @@ function toggleCustomer() {
 
     if (type !== "Customer Order") {
         document.getElementById("customerName").value = "";
+        document.getElementById("customerAddress").value = "";
         cashMemoDraft = null;
         closeCashMemo();
     }
@@ -5223,11 +5236,13 @@ const CASH_MEMO_BUSINESS = {
 
 function getCashMemoSignature() {
     const customer = String(document.getElementById("customerName")?.value || "").trim();
+    const address = String(document.getElementById("customerAddress")?.value || "").trim();
     const orderId = orderSequenceReady
         ? formatRequestId("order", "Customer Order", activeOrderSequence)
         : "";
     return JSON.stringify({
         customer,
+        address,
         orderId,
         items:cart.map(item => ({id:String(item.id), qty:Number(item.qty), unitPrice:item.unitPrice == null ? null : Number(item.unitPrice)}))
     });
@@ -5259,13 +5274,9 @@ function cashMemoText(value) {
     return String(value ?? "").replace(/[&<>"']/g, character => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[character]));
 }
 
-function cashMemoLayout(itemCount) {
-    const fewerThanTen = Math.max(0, 10 - Number(itemCount || 0));
-    return {
-        headerShift: Math.round(fewerThanTen * 1.8 * 10) / 10,
-        tableShift: Math.round(fewerThanTen * 3.3 * 10) / 10,
-        spacerHeight: Math.round(fewerThanTen * 5.4 * 10) / 10
-    };
+function cashMemoLayout(address="") {
+    const lineCount=String(address||"").split(/\r?\n/).reduce((sum,line)=>sum+Math.max(1,Math.ceil(line.length/62)),0);
+    return {pageHeight:Math.max(228.6,228.6+Math.max(0,lineCount-3)*5.5)};
 }
 
 function renderCashMemoPages(data) {
@@ -5273,26 +5284,33 @@ function renderCashMemoPages(data) {
     for(let i=0;i<data.items.length;i+=CASH_MEMO_ITEMS_PER_PAGE)chunks.push(data.items.slice(i,i+CASH_MEMO_ITEMS_PER_PAGE));
     if(!chunks.length)chunks.push([]);
     const totalPages=chunks.length;
+    const layout=cashMemoLayout(data.address);
+    let printSizeStyle=document.getElementById("cashMemoDynamicPrintSize");
+    if(!printSizeStyle){
+        printSizeStyle=document.createElement("style");
+        printSizeStyle.id="cashMemoDynamicPrintSize";
+        document.head.appendChild(printSizeStyle);
+    }
+    printSizeStyle.textContent=`@page { size:210mm ${layout.pageHeight}mm; margin:0; }`;
     document.getElementById("cashMemoPages").innerHTML=chunks.map((items,pageIndex)=>{
         const isLast=pageIndex===totalPages-1;
-        const layout=cashMemoLayout(items.length);
         const rows=items.map((item,index)=>{
             const lineTotal=Math.round(Number(item.unitPrice)*Number(item.qty)*100)/100;
             return `<tr><td class="memo-number">${pageIndex*CASH_MEMO_ITEMS_PER_PAGE+index+1}</td><td class="memo-item">${cashMemoText(item.name)}</td><td class="memo-qty">${Number(item.qty)}</td><td class="memo-rate">${cashMemoText(formatCurrencyAmount(item.unitPrice))}</td><td class="memo-amount">${cashMemoText(formatCurrencyAmount(lineTotal))}</td></tr>`;
         }).join("");
-        const spacer=layout.spacerHeight>0?`<tr class="memo-flex-spacer"><td colspan="5" aria-hidden="true"></td></tr>`:"";
+        const emptyRows=Array.from({length:Math.max(0,CASH_MEMO_ITEMS_PER_PAGE-items.length)},()=>`<tr class="memo-empty-row"><td></td><td></td><td></td><td></td><td></td></tr>`).join("");
         const total=isLast?data.items.reduce((sum,item)=>sum+Number(item.unitPrice)*Number(item.qty),0):null;
-        const layoutStyle=`--memo-header-shift:${layout.headerShift}mm;--memo-table-shift:${layout.tableShift}mm;--memo-spacer-height:${layout.spacerHeight}mm`;
-        return `<section class="cash-memo-page" style="${layoutStyle}">
+        const addressBlock=isLast&&String(data.address||"").trim()?`<div class="cash-memo-address">${cashMemoText(String(data.address).trim())}</div>`:"";
+        return `<section class="cash-memo-page" style="--memo-page-height:${layout.pageHeight}mm">
             <img class="cash-memo-watermark" src="${cashMemoText(data.logoDataUri)}" alt="" aria-hidden="true">
             <div class="cash-memo-top">
                 <h1>Cash Memo</h1>
                 <div class="cash-memo-company"><strong>${cashMemoText(CASH_MEMO_BUSINESS.name)}</strong><br>${cashMemoText(CASH_MEMO_BUSINESS.address)}<br>Email: ${cashMemoText(CASH_MEMO_BUSINESS.email)}<br>GSTIN: ${cashMemoText(CASH_MEMO_BUSINESS.gstin)}</div>
                 <div class="cash-memo-meta"><div><strong>No.</strong> ${cashMemoText(data.number)}</div><div style="text-align:right"><strong>Date:</strong> ${cashMemoText(data.date)}</div></div>
             </div>
-            <table><thead><tr><th class="memo-number">SL.no</th><th class="memo-item">Items</th><th class="memo-qty">Qty</th><th class="memo-rate">Rate</th><th class="memo-amount">Amount</th></tr></thead><tbody>${rows}${spacer}</tbody>
+            <table><thead><tr><th class="memo-number">SL.no</th><th class="memo-item">Items</th><th class="memo-qty">Qty</th><th class="memo-rate">Rate</th><th class="memo-amount">Amount</th></tr></thead><tbody>${rows}${emptyRows}</tbody>
             ${isLast?`<tfoot><tr class="cash-memo-total"><td colspan="4" style="text-align:right">Total</td><td class="memo-amount">${cashMemoText(formatCurrencyAmount(total))}</td></tr></tfoot>`:""}</table>
-            ${isLast?`<div class="cash-memo-words"><strong>In word:</strong> (${cashMemoText(cashMemoNumberWords(data.total))}) only</div><div class="cash-memo-to"><strong>To:</strong> ${cashMemoText(data.customer)}</div><div class="cash-memo-signature"><strong>Signature:</strong> ${cashMemoText(data.signer)}</div>`:""}
+            ${isLast?`<div class="cash-memo-words"><strong>In word:</strong> (${cashMemoText(cashMemoNumberWords(data.total))}) only</div><div class="cash-memo-to"><strong>To:</strong> ${cashMemoText(data.customer)}</div>${addressBlock}<div class="cash-memo-signature"><strong>Signature:</strong> ${cashMemoText(data.signer)}</div>`:""}
             <div class="cash-memo-page-number">Page ${pageIndex+1} of ${totalPages}</div>
         </section>`;
     }).join("");
@@ -5321,6 +5339,7 @@ async function loadCashMemoLogoDataUri() {
 async function generateCashMemo() {
     if(document.getElementById("orderType")?.value!=="Customer Order")return;
     const customer=String(document.getElementById("customerName")?.value||"").trim();
+    const address=String(document.getElementById("customerAddress")?.value||"").trim();
     if(!customer){alert("Enter customer name before generating the cash memo.");return;}
     if(!cart.length){alert("Add at least one item before generating the cash memo.");return;}
     const missing=cart.filter(item=>item.unitPrice==null||!Number.isFinite(Number(item.unitPrice))||Number(item.unitPrice)<0);
@@ -5332,7 +5351,7 @@ async function generateCashMemo() {
         const logoDataUri = await loadCashMemoLogoDataUri();
         cashMemoDraft={
             number:formatRequestId("order","Customer Order",activeOrderSequence),
-            date:formatDateTime12h(new Date()),customer,items,total,
+            date:formatDateTime12h(new Date()),customer,address,items,total,
             signer:String(signedInIdentity.displayName || signedInIdentity.email || "").trim(),
             logoDataUri,
             signature:getCashMemoSignature()
@@ -5375,38 +5394,36 @@ function wrapCashMemoItemName(value,maxChars=42,maxLines=2) {
 function cashMemoSvgPage(data,pageIndex) {
     const pages=Math.max(1,Math.ceil(data.items.length/CASH_MEMO_ITEMS_PER_PAGE));
     const items=data.items.slice(pageIndex*CASH_MEMO_ITEMS_PER_PAGE,(pageIndex+1)*CASH_MEMO_ITEMS_PER_PAGE);
-    const layout=cashMemoLayout(items.length);
-    const headShift=layout.headerShift*3.78;
-    const tableTop=256+layout.tableShift*3.78;
-    const headerH=38;
-    const rowH=items.length<=4?44:35;
-    const spacerH=layout.spacerHeight*3.78;
-    const tableBottom=tableTop+headerH+items.length*rowH+spacerH;
     const esc=escapeSvgText;
+    const top=320, headerH=38, rowH=27;
+    const tableBottom=top+headerH+CASH_MEMO_ITEMS_PER_PAGE*rowH;
     const cols=[52,110,616,675,805,948];
     let rows="";
     items.forEach((item,index)=>{
-        const y=tableTop+headerH+index*rowH;
+        const y=top+headerH+index*rowH;
         const num=pageIndex*CASH_MEMO_ITEMS_PER_PAGE+index+1;
-        const lines=wrapCashMemoItemName(item.name,48,2);
-        const itemText=lines.map((line,lineIndex)=>`<text x="122" y="${y+24+lineIndex*17}" class="body">${esc(line)}</text>`).join("");
+        const lines=wrapCashMemoItemName(item.name,48,1);
         const amount=Math.round(item.qty*item.unitPrice*100)/100;
-        rows+=`<line x1="52" y1="${y+rowH}" x2="948" y2="${y+rowH}" class="rule"/><text x="81" y="${y+24}" text-anchor="middle" class="body">${num}</text>${itemText}<text x="645" y="${y+24}" text-anchor="middle" class="body">${Number(item.qty)}</text><text x="795" y="${y+24}" text-anchor="end" class="body">${esc(formatCurrencyAmount(item.unitPrice))}</text><text x="940" y="${y+24}" text-anchor="end" class="body">${esc(formatCurrencyAmount(amount))}</text>`;
+        rows+=`<text x="81" y="${y+19}" text-anchor="middle" class="body">${num}</text><text x="122" y="${y+19}" class="body">${esc(lines[0]||"")}</text><text x="645" y="${y+19}" text-anchor="middle" class="body">${Number(item.qty)}</text><text x="795" y="${y+19}" text-anchor="end" class="body">${esc(formatCurrencyAmount(item.unitPrice))}</text><text x="940" y="${y+19}" text-anchor="end" class="body">${esc(formatCurrencyAmount(amount))}</text>`;
     });
     const lastPage=pageIndex===pages-1;
     const total=lastPage?data.items.reduce((sum,item)=>sum+item.qty*item.unitPrice,0):0;
-    const watermark=`<image x="250" y="330" width="500" height="500" preserveAspectRatio="xMidYMid meet" href="${esc(data.logoDataUri)}" opacity="0.08"/>`;
+    const watermark=`<image x="250" y="295" width="500" height="500" preserveAspectRatio="xMidYMid meet" href="${esc(data.logoDataUri)}" opacity="0.075"/>`;
     let verticalLines="";
-    cols.forEach(x=>verticalLines+=`<line x1="${x}" y1="${tableTop}" x2="${x}" y2="${tableBottom}" class="rule"/>`);
+    cols.forEach(x=>verticalLines+=`<line x1="${x}" y1="${top}" x2="${x}" y2="${tableBottom+38}" class="rule"/>`);
+    const addressLines=String(data.address||"").trim()?wrapCashMemoItemName(String(data.address).replace(/\s+/g," "),78,4):[];
     let finalBlock="";
     if(lastPage){
-        const totalY=tableBottom+34;
+        const totalY=tableBottom+27;
         const wordY=totalY+48;
-        const toY=wordY+34;
-        const sigY=toY+72;
-        finalBlock=`<line x1="52" y1="${tableBottom}" x2="948" y2="${tableBottom}" class="strong-rule"/><text x="795" y="${totalY}" text-anchor="end" class="bold body">Total</text><text x="940" y="${totalY}" text-anchor="end" class="bold body">${esc(formatCurrencyAmount(total))}</text><line x1="52" y1="${tableBottom+38}" x2="948" y2="${tableBottom+38}" class="rule"/><text x="52" y="${wordY}" class="body"><tspan class="bold">In word:</tspan> (${esc(cashMemoNumberWords(data.total))}) only</text><text x="52" y="${toY}" class="body"><tspan class="bold">To:</tspan> ${esc(data.customer)}</text><text x="948" y="${sigY}" text-anchor="end" class="body"><tspan class="bold">Signature:</tspan> ${esc(data.signer)}</text>`;
+        const toY=wordY+32;
+        const addressY=toY+27;
+        const addressText=addressLines.map((line,i)=>`<text x="52" y="${addressY+i*22}" class="body">${i===0?`<tspan class="bold">Address:</tspan> `:""}${esc(line)}</text>`).join("");
+        const sigY=addressY+Math.max(1,addressLines.length)*22+55;
+        finalBlock=`<line x1="52" y1="${tableBottom}" x2="948" y2="${tableBottom}" class="strong-rule"/><text x="795" y="${totalY}" text-anchor="end" class="bold body">Total</text><text x="940" y="${totalY}" text-anchor="end" class="bold body">${esc(formatCurrencyAmount(total))}</text><line x1="52" y1="${tableBottom+32}" x2="948" y2="${tableBottom+32}" class="rule"/><text x="52" y="${wordY}" class="body"><tspan class="bold">In word:</tspan> (${esc(cashMemoNumberWords(data.total))}) only</text><text x="52" y="${toY}" class="body"><tspan class="bold">To:</tspan> ${esc(data.customer)}</text>${addressText}<text x="948" y="${sigY}" text-anchor="end" class="body"><tspan class="bold">Signature:</tspan> ${esc(data.signer)}</text>`;
     }
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1091" viewBox="0 0 1000 1091"><rect width="1000" height="1091" fill="white"/>${watermark}<style>.body{font:18px Arial,Helvetica,sans-serif;fill:#111}.bold{font-weight:700}.rule{stroke:#333;stroke-width:1}.strong-rule{stroke:#111;stroke-width:2}</style><text x="500" y="${92+headShift}" text-anchor="middle" class="bold" style="font:700 31px Arial">Cash Memo</text><text x="500" y="${130+headShift}" text-anchor="middle" class="bold" style="font:700 27px Arial">${esc(CASH_MEMO_BUSINESS.name)}</text><text x="500" y="${160+headShift}" text-anchor="middle" class="body">${esc(CASH_MEMO_BUSINESS.address)}</text><text x="500" y="${185+headShift}" text-anchor="middle" class="body">Email: ${esc(CASH_MEMO_BUSINESS.email)}</text><text x="500" y="${210+headShift}" text-anchor="middle" class="body">GSTIN: ${esc(CASH_MEMO_BUSINESS.gstin)}</text><text x="52" y="${270+headShift}" class="body"><tspan class="bold">No.</tspan> ${esc(data.number)}</text><text x="948" y="${270+headShift}" text-anchor="end" class="body"><tspan class="bold">Date:</tspan> ${esc(data.date)}</text><rect x="52" y="${tableTop}" width="896" height="${headerH}" fill="#f0f0f0" stroke="#222"/><text x="81" y="${tableTop+25}" text-anchor="middle" class="bold body">SL.no</text><text x="122" y="${tableTop+25}" class="bold body">Items</text><text x="645" y="${tableTop+25}" text-anchor="middle" class="bold body">Qty</text><text x="795" y="${tableTop+25}" text-anchor="end" class="bold body">Rate</text><text x="940" y="${tableTop+25}" text-anchor="end" class="bold body">Amount</text>${verticalLines}<line x1="52" y1="${tableTop+headerH}" x2="948" y2="${tableTop+headerH}" class="rule"/>${rows}<line x1="52" y1="${tableBottom}" x2="948" y2="${tableBottom}" class="rule"/>${finalBlock}<text x="500" y="1056" text-anchor="middle" class="body">Page ${pageIndex+1} of ${pages}</text></svg>`;
+    const pageHeight=Math.max(1091,980+(addressLines.length>2?(addressLines.length-2)*25:0));
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="${pageHeight}" viewBox="0 0 1000 ${pageHeight}"><rect width="1000" height="${pageHeight}" fill="white"/>${watermark}<style>.body{font:17px Arial,Helvetica,sans-serif;fill:#111}.bold{font-weight:700}.rule{stroke:#333;stroke-width:1}.strong-rule{stroke:#111;stroke-width:2}</style><text x="500" y="78" text-anchor="middle" class="bold" style="font:700 29px Arial">Cash Memo</text><text x="500" y="115" text-anchor="middle" class="bold" style="font:700 25px Arial">${esc(CASH_MEMO_BUSINESS.name)}</text><text x="500" y="142" text-anchor="middle" class="body">${esc(CASH_MEMO_BUSINESS.address)}</text><text x="500" y="166" text-anchor="middle" class="body">Email: ${esc(CASH_MEMO_BUSINESS.email)}</text><text x="500" y="190" text-anchor="middle" class="body">GSTIN: ${esc(CASH_MEMO_BUSINESS.gstin)}</text><text x="52" y="240" class="body"><tspan class="bold">No.</tspan> ${esc(data.number)}</text><text x="948" y="240" text-anchor="end" class="body"><tspan class="bold">Date:</tspan> ${esc(data.date)}</text><rect x="52" y="${top}" width="896" height="${headerH}" fill="#f0f0f0" stroke="#222"/><text x="81" y="${top+25}" text-anchor="middle" class="bold body">SL.no</text><text x="122" y="${top+25}" class="bold body">Items</text><text x="645" y="${top+25}" text-anchor="middle" class="bold body">Qty</text><text x="795" y="${top+25}" text-anchor="end" class="bold body">Rate</text><text x="940" y="${top+25}" text-anchor="end" class="bold body">Amount</text>${verticalLines}${rows}<line x1="52" y1="${tableBottom}" x2="948" y2="${tableBottom}" class="rule"/>${finalBlock}<text x="500" y="${pageHeight-35}" text-anchor="middle" class="body">Page ${pageIndex+1} of ${pages}</text></svg>`;
 }
 async function downloadCashMemoImages() {
     if(!cashMemoDraft)return;
@@ -5417,7 +5434,7 @@ async function downloadCashMemoImages() {
         const svgUrl=URL.createObjectURL(svgBlob); const image=new Image();
         try{
             await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject;image.src=svgUrl;});
-            const canvas=document.createElement("canvas");canvas.width=2000;canvas.height=2182;
+            const canvas=document.createElement("canvas");canvas.width=2000;canvas.height=image.naturalHeight*2;
             const context=canvas.getContext("2d");context.fillStyle="#fff";context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(image,0,0,canvas.width,canvas.height);
             const png=await new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error("Could not create PNG image.")),"image/png"));
             const link=document.createElement("a");const pngUrl=URL.createObjectURL(png);link.href=pngUrl;link.download=`Cash_Memo_${stem}_Page_${pageIndex+1}.png`;document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(pngUrl);
