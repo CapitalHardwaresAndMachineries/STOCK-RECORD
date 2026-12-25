@@ -1866,6 +1866,7 @@ let popularityTotalsReady = false;
 let popularityMigrationPromise = null;
 let cart = [];
 let cashMemoDraft = null;
+let memoSendActionVersion=0;
 let cashMemoLogoDataUriPromise = null;
 let editingProductPrices = new Set();
 let orderQuantityDrafts = new Map();
@@ -5397,6 +5398,7 @@ async function generateCashMemo() {
 function closeCashMemo() {
     const modal=document.getElementById("cashMemoModal");
     if(modal)modal.hidden=true;
+    memoSendActionVersion++;
     closeMemoMenus();
     clearMemoDownloadLinks();
 }
@@ -5604,28 +5606,93 @@ function createMemoFileLinks(files, message, whatsappNumber) {
     }
     return status;
 }
-function memoFileAction(action,format){
+function memoMobileDevice(){
+    const ua=String(navigator.userAgent||"");
+    return navigator.userAgentData?.mobile===true || /Android|iPhone|iPod|iPad/i.test(ua) ||
+        (navigator.platform==="MacIntel" && Number(navigator.maxTouchPoints)>1);
+}
+function canQuickShareMemo(files){
+    if(!memoMobileDevice() || typeof navigator.share!=="function" || typeof navigator.canShare!=="function")return false;
+    try{return navigator.canShare({files});}catch{return false;}
+}
+function openMemoWhatsApp(status){
+    const chatLink=status.querySelector('a[href^="https://wa.me/"]');
+    if(chatLink)chatLink.click();
+}
+function downloadAndOpenMemoChat(files,format,number){
+    const status=createMemoFileLinks(files,
+        "Download requested: "+(format==="pdf"?"PDF":files.length+" picture"+(files.length===1?"":"s"))+
+        ". Open WhatsApp +"+number+" and attach the file(s) from Downloads or Files. "+
+        (files.length>1?"If your browser asks, allow multiple downloads. ":"")+
+        "If a download or chat does not open, use the links below.",number);
+    status.querySelectorAll("a[download]").forEach(link=>link.click());
+    openMemoWhatsApp(status);
+}
+function memoSendFallbackLinks(files,format,number,message,isCurrent){
+    const status=createMemoFileLinks(files,message,number);
+    const alternate=document.createElement("button");
+    alternate.type="button";alternate.className="blue";
+    alternate.textContent="Download & open WhatsApp";
+    alternate.addEventListener("click",()=>{
+        if(isCurrent())downloadAndOpenMemoChat(files,format,number);
+    });
+    status.append(document.createElement("br"),alternate);
+    return status;
+}
+async function memoFileAction(action,format){
     closeMemoMenus();
-    if(!memoPrepared||memoPrepared.data!==cashMemoDraft)return;
+    const data=cashMemoDraft;
+    if(!memoPrepared||memoPrepared.data!==data)return;
     const files=memoPrepared[format];
     if(!files?.length)return;
+    const version=++memoSendActionVersion;
+    const isCurrent=()=>version===memoSendActionVersion && cashMemoDraft===data &&
+        !document.getElementById("cashMemoModal").hidden;
     if(action==="save"){
         const status=createMemoFileLinks(files,"Your memo is ready. "+(files.length>1?"Download each numbered page.":"Save the file to your device."));
         if(files.length===1)status.querySelector("a").click();
         return;
     }
-    const number=normalizeMemoWhatsApp(cashMemoDraft.contact);
-    if(!number){memoStatus("Enter a valid customer contact before sending (10-digit Indian mobile or international + country code).");return;}
-    // WhatsApp Click to Chat opens the specified number without saving it.
-    // It accepts text, not file attachments; never send or include a caption.
-    const status=createMemoFileLinks(files,
-        "WhatsApp chat for +"+number+". Attach the downloaded "+(format==="pdf"?"PDF":"picture(s)")+" using WhatsApp’s attachment button, then send. If the chat does not open, use the link below.",number);
-    if(files.length===1)status.querySelector("a[download]").click();
-    // The link remains available if the browser blocks opening a new tab.
-    // One destination only, directly from the user’s click; no share-sheet contact search.
-    const chatLink=status.querySelector('a[href^="https://wa.me/"]');
-    if(chatLink)chatLink.click();
-
+    const number=normalizeMemoWhatsApp(data.contact);
+    if(!number){clearMemoDownloadLinks();memoStatus("Enter a valid customer contact before sending (10-digit Indian mobile or international + country code).");return;}
+    // On Android/iPhone/iPad, Quick Share hands the selected file(s) to the OS without a caption.
+    // The website cannot preselect an unsaved WhatsApp recipient in the native share sheet.
+    if(canQuickShareMemo(files)){
+        memoSendFallbackLinks(files,format,number,
+            "Quick Share: choose WhatsApp and verify the recipient is +"+number+". If the number is not listed, use Download & open WhatsApp below.",isCurrent);
+        try{
+            await navigator.share({files});
+            if(isCurrent())memoSendFallbackLinks(files,format,number,
+                "File passed to the sharing menu. Verify the recipient and send in WhatsApp. For a direct chat, use the links below.",isCurrent);
+        }catch(error){
+            if(!isCurrent())return;
+            memoSendFallbackLinks(files,format,number,
+                error?.name==="AbortError"?"Quick Share cancelled. Nothing was sent automatically. Use Download & open WhatsApp if needed.":
+                "Quick Share is not available here. Use Download & open WhatsApp to attach the memo directly to +"+number+".",isCurrent);
+        }
+        return;
+    }
+    // On PC, PNG clipboard support avoids locating a downloaded file.
+    // PDFs and multi-page pictures retain the direct-download workflow.
+    if(!memoMobileDevice() && format==="png" && files.length===1 &&
+        typeof ClipboardItem!=="undefined" && typeof navigator.clipboard?.write==="function"){
+        memoSendFallbackLinks(files,format,number,
+            "Copying picture for +"+number+"…",isCurrent);
+        try{
+            await navigator.clipboard.write([new ClipboardItem({"image/png":files[0]})]);
+            if(!isCurrent())return;
+            const ready=memoSendFallbackLinks(files,format,number,
+                "Picture copied! Open the customer chat and press Ctrl+V (Mac: Command+V), then Send. If pasting is unavailable, download the picture instead.",isCurrent);
+            openMemoWhatsApp(ready);
+        }catch(error){
+            if(!isCurrent())return;
+            // A clipboard denial is not a send. Offer explicit one-click fallback, preserving the customer's number.
+            memoSendFallbackLinks(files,format,number,
+                "Clipboard access was unavailable. Use Download & open WhatsApp to attach your picture to +"+number+".",isCurrent);
+        }
+        return;
+    }
+    downloadAndOpenMemoChat(files,format,number);
 }
 
 </script>
