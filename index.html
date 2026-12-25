@@ -1124,7 +1124,7 @@ th { background: #f1f5f9; }
 .cash-memo-actions { margin:0 auto 8px; position:relative; }
 .memo-action-group { position:relative; }
 .memo-action-menu { position:absolute; top:calc(100% + 4px); left:50%; transform:translateX(-50%); z-index:20; min-width:138px; background:#fff; border:1px solid #d0d5dd; border-radius:8px; padding:4px; box-shadow:0 8px 20px #0003; }
-.memo-action-menu[hidden] { display:none !important; }
+.memo-action-menu[hidden],.memo-action-menu button[hidden] { display:none !important; }
 .memo-action-menu button { display:block; width:100%; text-align:left; white-space:nowrap; background:#fff; color:#172638; border:0; padding:10px; }
 .memo-action-menu button:hover,.memo-action-menu button:focus-visible { background:#e8edf5; }
 .memo-action-status { text-align:center; color:#344054; font-size:.86rem; overflow-wrap:anywhere; margin:8px auto; }
@@ -1715,6 +1715,8 @@ th { background: #f1f5f9; }
                 <div class="memo-action-menu" id="memoSendMenu" hidden>
                     <button type="button" onclick="memoFileAction('send','png')">Picture (PNG)</button>
                     <button type="button" onclick="memoFileAction('send','pdf')">PDF</button>
+                    <button id="memoQuickSharePng" class="memo-quick-share-option" type="button" hidden onclick="memoFileAction('share','png')">Quick Share Picture</button>
+                    <button id="memoQuickSharePdf" class="memo-quick-share-option" type="button" hidden onclick="memoFileAction('share','pdf')">Quick Share PDF</button>
                 </div>
             </div>
         </div>
@@ -5519,6 +5521,9 @@ function clearMemoDownloadLinks(){
 }
 function memoButtonsDisabled(disabled){
     document.querySelectorAll(".memo-action-menu button").forEach(button=>button.disabled=disabled);
+    const quickPng=document.getElementById("memoQuickSharePng"),quickPdf=document.getElementById("memoQuickSharePdf");
+    if(quickPng)quickPng.hidden=disabled || !memoPrepared?.png || !canQuickShareMemo(memoPrepared.png);
+    if(quickPdf)quickPdf.hidden=disabled || !memoPrepared?.pdf || !canQuickShareMemo(memoPrepared.pdf);
 }
 function canvasBlob(canvas,type,quality){
     return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error("Could not render memo page.")),type,quality));
@@ -5627,6 +5632,7 @@ function downloadAndOpenMemoChat(files,format,number){
         "If a download or chat does not open, use the links below.",number);
     status.querySelectorAll("a[download]").forEach(link=>link.click());
     openMemoWhatsApp(status);
+    return status;
 }
 function memoSendFallbackLinks(files,format,number,message,isCurrent){
     const status=createMemoFileLinks(files,message,number);
@@ -5657,7 +5663,8 @@ async function memoFileAction(action,format){
     if(!number){clearMemoDownloadLinks();memoStatus("Enter a valid customer contact before sending (10-digit Indian mobile or international + country code).");return;}
     // On Android/iPhone/iPad, Quick Share hands the selected file(s) to the OS without a caption.
     // The website cannot preselect an unsaved WhatsApp recipient in the native share sheet.
-    if(canQuickShareMemo(files)){
+    if(action==="share"){
+        if(!canQuickShareMemo(files)){downloadAndOpenMemoChat(files,format,number);return;}
         memoSendFallbackLinks(files,format,number,
             "Quick Share: choose WhatsApp and verify the recipient is +"+number+". If the number is not listed, use Download & open WhatsApp below.",isCurrent);
         try{
@@ -5672,27 +5679,25 @@ async function memoFileAction(action,format){
         }
         return;
     }
-    // On PC, PNG clipboard support avoids locating a downloaded file.
-    // PDFs and multi-page pictures retain the direct-download workflow.
+    // Send always opens the customer's exact number, even on mobile.
+    // Start clipboard copy on PC before opening WhatsApp, but never wait for its permission
+    // or result to open the chat (opening must occur on the original click).
+    let copying=null;
     if(!memoMobileDevice() && format==="png" && files.length===1 &&
         typeof ClipboardItem!=="undefined" && typeof navigator.clipboard?.write==="function"){
-        memoSendFallbackLinks(files,format,number,
-            "Copying picture for +"+number+"…",isCurrent);
         try{
-            await navigator.clipboard.write([new ClipboardItem({"image/png":files[0]})]);
-            if(!isCurrent())return;
-            const ready=memoSendFallbackLinks(files,format,number,
-                "Picture copied! Open the customer chat and press Ctrl+V (Mac: Command+V), then Send. If pasting is unavailable, download the picture instead.",isCurrent);
-            openMemoWhatsApp(ready);
-        }catch(error){
-            if(!isCurrent())return;
-            // A clipboard denial is not a send. Offer explicit one-click fallback, preserving the customer's number.
-            memoSendFallbackLinks(files,format,number,
-                "Clipboard access was unavailable. Use Download & open WhatsApp to attach your picture to +"+number+".",isCurrent);
-        }
-        return;
+            copying=Promise.resolve(navigator.clipboard.write([new ClipboardItem({"image/png":files[0]})]))
+                .then(()=>true,()=>false);
+        }catch(error){copying=Promise.resolve(false);}
     }
-    downloadAndOpenMemoChat(files,format,number);
+    const status=downloadAndOpenMemoChat(files,format,number);
+    if(copying){
+        const copied=await copying;
+        if(!isCurrent() || !status.firstChild)return;
+        status.firstChild.nodeValue=copied?
+            "Picture copied and download requested. In the chat for +"+number+", press Ctrl+V (Mac: Command+V) and Send. If pasting is unavailable, attach the downloaded file.":
+            "Download requested. Clipboard copy unavailable. Attach the downloaded picture in the WhatsApp chat for +"+number+".";
+    }
 }
 
 </script>
