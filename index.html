@@ -5459,9 +5459,16 @@ function cashMemoSvgPage(data,pageIndex) {
         let y=bottom+29;
         wordsLines.forEach(line=>{finalBlock+=textLine(52,y,line);y+=21;});
         y+=10;
-        buyerLines.forEach((line,i)=>{finalBlock+=textLine(52,y,(i===0?"To: ":"")+line);y+=21;});
-        addressLines.forEach(line=>{finalBlock+=textLine(52,y,line);y+=21;});
-        if(String(data.contact||"").trim()){finalBlock+=textLine(52,y,"Contact: "+String(data.contact).trim());y+=21;}
+        (buyerLines.length?buyerLines:[""]).forEach((line,i)=>{
+            finalBlock+=textLine(52,y,(i===0?"To :  ":"")+line,"start",'xml:space="preserve" style="white-space:pre"');
+            y+=21;
+        });
+        (addressLines.length?addressLines:[""]).forEach((line,i)=>{
+            finalBlock+=textLine(52,y,(i===0?"Address: ":"")+line);
+            y+=21;
+        });
+        finalBlock+=textLine(52,y,"Contact: "+String(data.contact||"").trim());
+        y+=21;
         finalBlock+=textLine(948,y+26,"Signature: "+data.signer,"end");
         bottom=Math.max(bottom,y+26);
     }
