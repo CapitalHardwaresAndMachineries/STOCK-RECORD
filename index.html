@@ -1080,7 +1080,11 @@ th { background: #f1f5f9; }
 }
 .loading-logo img { width:100% !important; height:100% !important; object-fit:contain !important; }
 .loading-title { font-size: clamp(21px, 5vw, 28px); }
-.management-qty-input { width:88px; min-width:72px; padding:8px; }
+/* Picking: requested quantity sits next to product, with stock visually secondary. */
+.management-requested-qty { color:#1d4ed8; font-weight:700; }
+.management-qty-input { width:88px; min-width:72px; padding:8px; color:#1d4ed8; font-weight:700; background:#eff6ff; border-color:#93c5fd; }
+.management-current-stock { color:#475569; }
+td.management-current-stock { font-weight:400; }
 .loading-progress {
     display:block;
     width:min(320px, 78vw);
@@ -3863,9 +3867,9 @@ function renderManagementList(containerId, pageMode, panelId) {
                 <td><span class="badge ${isReturn?"badge-return":"badge-order"}">${escapeHTML(order.type)}</span></td>
                 <td>${escapeHTML(submitterLabel(order))} · ${escapeHTML(formatDateTime12h(order.createdAtValue||order.date))}${order.customer?`<br>${escapeHTML(order.customer)}`:""}</td>
                 <td>${escapeHTML(item.id)}</td><td class="important-product-name">${escapeHTML(item.name)}</td>
-                <td class="important-stock-value">${available}</td>
-                <td>${canEditQuantities&&!completed?`<input class="management-qty-input" type="number" min="1" step="1" value="${Number(item.qty)||1}" aria-label="Quantity for ${escapeAttr(item.name)} in order ${escapeAttr(order.id)}" onchange="updateOrderQuantity('${escapeAttr(orderRecordKey(order))}','${escapeAttr(item.id)}',this.value)">`:item.qty}</td>
+                <td class="management-requested-qty">${canEditQuantities&&!completed?`<input class="management-qty-input" type="number" min="1" step="1" value="${Number(item.qty)||1}" aria-label="Quantity for ${escapeAttr(item.name)} in order ${escapeAttr(order.id)}" onchange="updateOrderQuantity('${escapeAttr(orderRecordKey(order))}','${escapeAttr(item.id)}',this.value)">`:item.qty}</td>
                 <td>${item.note?escapeHTML(item.note):"—"}</td>
+                <td class="management-current-stock">${available}</td>
                 <td><select class="decision-select status-${statusClass}" onchange="setDecision('${escapeAttr(orderRecordKey(order))}','${escapeAttr(item.id)}',this.value)" ${completed?"disabled":""}>
                     <option value="Pending" ${item.status==="Pending"?"selected":""}>Pending</option>
                     <option value="Approved" ${item.status==="Approved"?"selected":""}>Approved</option>
@@ -3876,7 +3880,7 @@ function renderManagementList(containerId, pageMode, panelId) {
         }).join("");
         return `<div class="category-box"><h3>Category: ${escapeHTML(categoryGroup.label)}</h3>
             <div class="table-wrap" data-category-key="${escapeAttr(categoryGroup.key)}"><table>
-                <thead><tr><th>Order ID</th><th>Type</th><th>Submitted By / Date</th><th>Product ID</th><th>Product</th><th>Current Stock</th><th>Requested</th><th>Item Note</th><th>Decision</th>${role==="admin"?"<th>Stock Action</th>":""}</tr></thead>
+                <thead><tr><th>Order ID</th><th>Type</th><th>Submitted By / Date</th><th>Product ID</th><th>Product</th><th class="management-requested-qty">Requested Qty</th><th>Item Note</th><th class="management-current-stock">Current Stock</th><th>Decision</th>${role==="admin"?"<th>Stock Action</th>":""}</tr></thead>
                 <tbody>${rows}</tbody></table></div></div>`;
     }).join("");
     window.requestAnimationFrame(() => container.querySelectorAll(".table-wrap[data-category-key]").forEach(table => {
