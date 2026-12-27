@@ -5315,7 +5315,7 @@ function cashMemoNumberWords(value) {
         if(n>=size){const count=Math.floor(n/size); parts.push(underThousand(count)+" "+label); n%=size;}
     }
     if(n)parts.push(underThousand(n));
-    const rupeeWords=(parts.join(" ")||"zero")+" rupees";
+    const rupeeWords="rupees "+(parts.join(" ")||"zero");
     return paise ? `${rupeeWords} and ${underThousand(paise)} paise` : rupeeWords;
 }
 
@@ -5446,8 +5446,9 @@ function cashMemoSvgPage(data,pageIndex) {
         lines.forEach((line,i)=>{rows+=textLine(121,y+(lines.length>1?13:19)+i*15,line,"start",'style="font-size:15px"'+(line.length>51?' textLength="480" lengthAdjust="spacingAndGlyphs"':""));});
         rows+=textLine(645,y+19,Number(item.qty),"middle")+textLine(795,y+19,formatCurrencyAmount(item.unitPrice),"end")+textLine(940,y+19,formatCurrencyAmount(amount),"end");
     });
-    const buyerLines=wrapCashMemoItemName(String(data.customer||""),85,4);
-    const addressLines=String(data.address||"").trim()?String(data.address).split(/\r?\n/).flatMap(line=>wrapCashMemoItemName(line,85,4)):[];
+    // Reserve a fixed label and colon column; wrap long values in the remaining space.
+    const buyerLines=wrapCashMemoItemName(String(data.customer||""),72,4);
+    const addressLines=String(data.address||"").trim()?String(data.address).split(/\r?\n/).flatMap(line=>wrapCashMemoItemName(line,72,4)):[];
     const wordsLines=wrapCashMemoItemName("In word: ("+cashMemoNumberWords(data.total)+") only",92,6);
     let finalBlock="", bottom=tableBottom;
     if(last){
@@ -5457,18 +5458,20 @@ function cashMemoSvgPage(data,pageIndex) {
             textLine(795,totalY,"Total","end",'style="font-weight:700"')+
             textLine(940,totalY,formatCurrencyAmount(data.total),"end",'style="font-weight:700"');
         let y=bottom+29;
-        wordsLines.forEach(line=>{finalBlock+=textLine(52,y,line);y+=21;});
+        wordsLines.forEach(line=>{finalBlock+=textLine(52,y,line,"start",'style="font-style:italic"');y+=21;});
         y+=10;
-        (buyerLines.length?buyerLines:[""]).forEach((line,i)=>{
-            finalBlock+=textLine(52,y,(i===0?"To :  ":"")+line,"start",'xml:space="preserve" style="white-space:pre"');
-            y+=21;
-        });
-        (addressLines.length?addressLines:[""]).forEach((line,i)=>{
-            finalBlock+=textLine(52,y,(i===0?"Address: ":"")+line);
-            y+=21;
-        });
-        finalBlock+=textLine(52,y,"Contact: "+String(data.contact||"").trim());
-        y+=21;
+        // Right-align the labels and place every colon and customer value at the same x coordinates.
+        const customerDetailRow=(label,lines)=>{
+            const bold='style="font-weight:700"';
+            finalBlock+=textLine(118,y,label,"end",bold)+textLine(125,y,":","start",bold);
+            (lines.length?lines:[""]).forEach(line=>{
+                finalBlock+=textLine(140,y,line,"start",bold+(line.length>72?' textLength="808" lengthAdjust="spacingAndGlyphs"':""));
+                y+=21;
+            });
+        };
+        customerDetailRow("To",buyerLines);
+        customerDetailRow("Address",addressLines);
+        customerDetailRow("Contact",[String(data.contact||"").trim()]);
         finalBlock+=textLine(948,y+26,"Signature: "+data.signer,"end");
         bottom=Math.max(bottom,y+26);
     }
