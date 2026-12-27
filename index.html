@@ -5449,7 +5449,7 @@ function cashMemoSvgPage(data,pageIndex) {
     // Reserve a fixed label and colon column; wrap long values in the remaining space.
     const buyerLines=wrapCashMemoItemName(String(data.customer||""),72,4);
     const addressLines=String(data.address||"").trim()?String(data.address).split(/\r?\n/).flatMap(line=>wrapCashMemoItemName(line,72,4)):[];
-    const wordsLines=wrapCashMemoItemName("In word: ("+cashMemoNumberWords(data.total)+") only",92,6);
+    const wordsLines=wrapCashMemoItemName("In Word: "+cashMemoNumberWords(data.total).replace(/\b[a-z]/g,letter=>letter.toUpperCase())+" Only",92,6);
     let finalBlock="", bottom=tableBottom;
     if(last){
         const totalY=tableBottom+25;
@@ -5460,10 +5460,10 @@ function cashMemoSvgPage(data,pageIndex) {
         let y=bottom+29;
         wordsLines.forEach(line=>{finalBlock+=textLine(52,y,line,"start",'style="font-style:italic"');y+=21;});
         y+=10;
-        // Right-align the labels and place every colon and customer value at the same x coordinates.
+        // Left-align the labels, colons and values in three fixed columns.
         const customerDetailRow=(label,lines)=>{
             const bold='style="font-weight:700"';
-            finalBlock+=textLine(118,y,label,"end",bold)+textLine(125,y,":","start",bold);
+            finalBlock+=textLine(52,y,label,"start",bold)+textLine(125,y,":","start",bold);
             (lines.length?lines:[""]).forEach(line=>{
                 finalBlock+=textLine(140,y,line,"start",bold+(line.length>72?' textLength="808" lengthAdjust="spacingAndGlyphs"':""));
                 y+=21;
