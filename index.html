@@ -5431,6 +5431,8 @@ function cashMemoSvgPage(data,pageIndex) {
     const tableBottom=top+headerH+boxH;
     const cols=[52,110,616,675,805,948];
     const textLine=(x,y,text,anchor="start",extra="")=>`<text x="${x}" y="${y}" text-anchor="${anchor}" class="body" font-family="Arial, Helvetica, sans-serif" font-size="17" fill="#111" ${extra}>${esc(text)}</text>`;
+    // Bold only the named label without changing the value or the line's alignment.
+    const labelLine=(x,y,label,value,anchor="start",extra="")=>`<text x="${x}" y="${y}" text-anchor="${anchor}" class="body" font-family="Arial, Helvetica, sans-serif" font-size="17" fill="#111" xml:space="preserve" ${extra}><tspan font-weight="700">${esc(label)}</tspan> ${esc(value)}</text>`;
     // Keep the item box fixed; compact rows fill from the top. Long names wrap without new rule lines.
     let rows="";
     items.forEach((item,index)=>{
@@ -5458,7 +5460,11 @@ function cashMemoSvgPage(data,pageIndex) {
             textLine(795,totalY,"Total","end",'style="font-weight:700"')+
             textLine(940,totalY,formatCurrencyAmount(data.total),"end",'style="font-weight:700"');
         let y=bottom+29;
-        wordsLines.forEach(line=>{finalBlock+=textLine(52,y,line,"start",'style="font-style:italic"');y+=21;});
+        wordsLines.forEach((line,i)=>{
+            const italic='style="font-style:italic"';
+            finalBlock+=i===0?labelLine(52,y,"In Word:",line.slice("In Word: ".length),"start",italic):textLine(52,y,line,"start",italic);
+            y+=21;
+        });
         y+=10;
         // Left-align the labels, colons and values in three fixed columns.
         const customerDetailRow=(label,lines)=>{
@@ -5472,7 +5478,7 @@ function cashMemoSvgPage(data,pageIndex) {
         customerDetailRow("To",buyerLines);
         customerDetailRow("Address",addressLines);
         customerDetailRow("Contact",[String(data.contact||"").trim()]);
-        finalBlock+=textLine(948,y+26,"Signature: "+data.signer,"end");
+        finalBlock+=labelLine(948,y+26,"Signature:",data.signer,"end");
         bottom=Math.max(bottom,y+26);
     }
     const pageHeight=Math.max(1091,bottom+75);
@@ -5487,8 +5493,8 @@ function cashMemoSvgPage(data,pageIndex) {
     ${textLine(500,140,"Email: "+CASH_MEMO_BUSINESS.email,"middle")}
     ${textLine(500,164,contact,"middle")}
     ${textLine(500,188,"GSTIN: "+CASH_MEMO_BUSINESS.gstin,"middle")}
-    ${textLine(52,240,"No. "+data.number)}
-    ${textLine(948,240,"Date: "+data.date,"end")}
+    ${labelLine(52,240,"No.",data.number)}
+    ${labelLine(948,240,"Date:",data.date,"end")}
     <rect x="52" y="${top}" width="896" height="${headerH}" fill="#f0f0f0" fill-opacity=".85" stroke="#222"/>
     ${textLine(81,top+24,"SL.no","middle",'style="font-size:15px;font-weight:700"')}
     ${textLine(122,top+24,"Items","start",'style="font-weight:700"')}
