@@ -1229,42 +1229,39 @@ td.management-current-stock { font-weight:400; }
     </button>
 
     <button onclick="showPage('inventory',this)">
-        📦 Inventory
-    </button>
-
-    <button data-admin-only="true" onclick="showPage('requirements',this)">
-        ⚠️ Requirements
+        📦 Stock Record
     </button>
 
     <button onclick="showPage('order',this)">
         📝 Order
     </button>
 
-    <button onclick="showPage('billing',this)">
-        🧾 Billings
-    </button>
-
     <button onclick="showPage('returns',this)">
         ↩️ Return
     </button>
 
-    <button onclick="showPage('management',this)">
+    <button data-roles="admin coadmin" onclick="showPage('management',this)">
         📋 Shop Order
     </button>
 
-    <button onclick="showPage('customerManagement',this)">
+    <button data-roles="admin coadmin" onclick="showPage('customerManagement',this)">
         🧾 Customer Order
     </button>
 
-    <button onclick="showPage('users',this)">
-        👥 Users
+    <button data-roles="admin coadmin" onclick="showPage('billing',this)">
+        🧾 Billings
     </button>
 
-    <button onclick="showPage('history',this)">
+    <button data-roles="admin" data-admin-only="true" onclick="showPage('requirements',this)">
+        ⚠️ Requirements
+    </button>
+
+    <button data-roles="admin coadmin" onclick="showPage('history',this)">
         📦 Order History
     </button>
-<button onclick="showPage('staffhistory',this)">
-        🧾 My Order History
+
+    <button data-roles="staff" onclick="showPage('staffhistory',this)">
+        🧾 Order History
     </button>
 
 </nav>
@@ -1374,7 +1371,7 @@ td.management-current-stock { font-weight:400; }
 
 <section id="inventory" class="page">
 
-<h2>Inventory</h2>
+<h2>Stock Record</h2>
 
 <div class="inventory-search-controls">
     <div class="search-field">
@@ -1395,7 +1392,7 @@ td.management-current-stock { font-weight:400; }
      class="card"
      style="display:none">
 
-    <h3>Update Inventory from Excel</h3>
+    <h3>Update Stock Record from Excel</h3>
     <input id="productImportFile" type="file" accept=".xlsx,.xls" aria-label="Choose Excel stock file" onchange="showSelectedInventoryFile()">
     <div class="inventory-update-actions">
         <button id="updateInventoryButton" class="yellow" type="button" onclick="updateInventoryFromFile()">Update</button>
@@ -1420,7 +1417,7 @@ td.management-current-stock { font-weight:400; }
 
 </div>
 
-<div class="pagination" aria-label="Inventory pages">
+<div class="pagination" aria-label="Stock Record pages">
     <button id="inventoryPreviousPage" onclick="changeInventoryPage(-1)">Previous</button>
     <span id="inventoryPageInfo" class="page-info" aria-live="polite"></span>
     <button id="inventoryNextPage" onclick="changeInventoryPage(1)">Next</button>
@@ -1686,28 +1683,6 @@ td.management-current-stock { font-weight:400; }
 </section>
 
 
-<!-- USERS -->
-
-<section id="users" class="page">
-
-<h2>User Management</h2>
-
-<div class="card">
-
-    <h3>Account Structure</h3>
-
-    <p>ADMIN – Full access</p>
-
-    <p>CO-ADMIN – Administrative access without stock editing</p>
-
-    <p>STAFF – Inventory viewing and order creation</p>
-
-
-</div>
-
-</section>
-
-
 <!-- ACTIVITY HISTORY -->
 
 <section id="history" class="page">
@@ -1756,7 +1731,7 @@ td.management-current-stock { font-weight:400; }
 
     <div class="staff-history-heading">
         <div>
-            <h2>My Order History</h2>
+            <h2>Order History</h2>
         </div>
         <button class="red" onclick="clearStaffOrderHistory()">Clear History</button>
     </div>
@@ -2156,42 +2131,8 @@ function changeRole(assignedRole) {
     });
 
     document.querySelectorAll(".sidebar button").forEach(btn => {
-
-        btn.style.display = "";
-
-        let page = btn.getAttribute("onclick");
-
-        if (
-            role === "staff" &&
-            (
-                page.includes("management") ||
-                page.includes("customerManagement") ||
-                page.includes("'billing'") ||
-                page.includes("users") ||
-                (page.includes("history") && !page.includes("staffhistory"))
-            )
-        ) {
-            btn.style.display = "none";
-        }
-
-        if (
-            role !== "staff" &&
-            page.includes("staffhistory")
-        ) {
-            btn.style.display = "none";
-        }
-
-        if (
-            role === "coadmin" &&
-            page.includes("users")
-        ) {
-            btn.style.display = "none";
-        }
-
-        if (btn.dataset.adminOnly === "true" && role !== "admin") {
-            btn.style.display = "none";
-        }
-
+        const allowed = btn.dataset.roles?.split(/\s+/).filter(Boolean);
+        btn.style.display = !allowed?.length || allowed.includes(role) ? "" : "none";
     });
 
     showPage("dashboard",
@@ -2226,8 +2167,9 @@ function showPage(id, button) {
         return;
     }
 
-    if (id === "users" && role !== "admin") {
-        alert("Only Admin can access this page.");
+    if (id === "users" || !document.getElementById(id)?.classList.contains("page")) return;
+    if (id === "history" && role === "staff") {
+        alert("Staff can use their own Order History.");
         return;
     }
 
@@ -2850,7 +2792,7 @@ async function updateInventoryFromFile() {
     const file = document.getElementById("productImportFile").files[0];
     if (role !== "admin" || productUpdateBusy) return;
     if (!window.productDataReady) {
-        status.textContent = "Inventory is still loading. Wait a moment and try again.";
+        status.textContent = "Stock Record is still loading. Wait a moment and try again.";
         return;
     }
     if (!file) {
@@ -3488,7 +3430,7 @@ function updateBillingSubmitButton() {
         status.textContent = submitted ? "Billing confirmed." : !billingCart.length ? "" :
             !window.ordersDataReady || !orderSequenceReady || billingCart.some(item=>!item.stockReady) ? "Checking order and product data…" :
             !document.getElementById("billingCustomerName").value.trim() ? "Enter the customer name." :
-            missing.length ? "Set the Unit Price in Inventory for: "+missing.map(item=>item.name+" ("+item.id+")").join(", ") :
+            missing.length ? "Set the Unit Price in Stock Record for: "+missing.map(item=>item.name+" ("+item.id+")").join(", ") :
             !memoReady ? "Generate the cash memo to enable Confirm Order." : "Cash memo ready. Confirm the order when finished.";
         status.style.color = missing.length && billingCart.length ? "#b91c1c" : "";
     }
@@ -3918,7 +3860,7 @@ async function submitBillingOrder() {
         return;
     }
     if (type === "Customer Order" && billingCart.some(item => item.unitPrice == null || !Number.isFinite(Number(item.unitPrice)) || Number(item.unitPrice) < 0)) {
-        alert("Enter a Unit Price for every item in Inventory before confirming this customer order.");
+        alert("Enter a Unit Price for every item in Stock Record before confirming this customer order.");
         return;
     }
     if (type === "Customer Order" && (!cashMemoDraft || cashMemoDraft.signature !== getCashMemoSignature())) {
@@ -5815,7 +5757,7 @@ async function generateCashMemo() {
     if(!billingCart.length){alert("Add at least one item before generating the cash memo.");return;}
     if(billingCart.some(item=>!item.stockReady)){alert("Wait for live product stock to load.");return;}
     const missing=billingCart.filter(item=>item.unitPrice==null||!Number.isFinite(Number(item.unitPrice))||Number(item.unitPrice)<0);
-    if(missing.length){alert(`Set a Unit Price in Inventory for: ${missing.map(item=>item.id+" "+item.name).join(", ")}.`);return;}
+    if(missing.length){alert(`Set a Unit Price in Stock Record for: ${missing.map(item=>item.id+" "+item.name).join(", ")}.`);return;}
     if(!orderSequenceReady){alert("The order number is still loading. Try again in a moment.");return;}
     const items=billingCart.map(item=>({id:String(item.id),name:String(item.name),qty:Number(item.qty),unitPrice:Number(item.unitPrice)}));
     const total=items.reduce((sum,item)=>sum+Math.round(item.qty*item.unitPrice*100),0)/100;
