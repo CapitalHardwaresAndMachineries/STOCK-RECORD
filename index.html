@@ -1240,6 +1240,10 @@ td.management-current-stock { font-weight:400; }
         📝 Order
     </button>
 
+    <button onclick="showPage('billing',this)">
+        🧾 Billings
+    </button>
+
     <button onclick="showPage('returns',this)">
         ↩️ Return
     </button>
@@ -1490,16 +1494,8 @@ td.management-current-stock { font-weight:400; }
         <input id="customerName"
                class="full-width"
                placeholder="Enter buyer name"
-               oninput="cashMemoDraft=null;closeCashMemo();updateOrderSubmitButton();saveUserOrderDraft()">
+               oninput="updateOrderSubmitButton();saveUserOrderDraft()">
 
-        <label for="customerAddress" style="display:block;margin-top:10px">Buyer Address (optional)</label>
-        <textarea id="customerAddress" class="full-width" rows="2" maxlength="180"
-                  placeholder="Enter buyer address (optional)"
-                  oninput="cashMemoDraft=null;closeCashMemo();updateOrderSubmitButton();saveUserOrderDraft()"></textarea>
-        <label for="customerContact" style="display:block;margin-top:10px">Customer Contact / WhatsApp (optional)</label>
-        <input id="customerContact" class="full-width" type="tel" inputmode="tel" autocomplete="tel" maxlength="30"
-               placeholder="e.g. 9876543210 or +91 9876543210"
-               oninput="cashMemoDraft=null;closeCashMemo();updateOrderSubmitButton();saveUserOrderDraft()">
 
     </div>
 
@@ -1537,6 +1533,79 @@ td.management-current-stock { font-weight:400; }
         <div class="order-submit-row">
             <button id="submitOrderButton" class="yellow" onclick="submitOrder()" disabled>
                 Submit Order
+            </button>
+        </div>
+    </div>
+
+</div>
+
+</section>
+
+<!-- BILLINGS PAGE -->
+
+<section id="billing" class="page">
+
+<h2>Billings</h2>
+
+<div class="card">
+
+    <h3>Customer Information</h3>
+
+    <input type="hidden" id="billingType" value="Customer Order">
+    <div id="billingCustomerField">
+        <label>Customer Name</label>
+
+        <input id="billingCustomerName"
+               class="full-width"
+               placeholder="Enter buyer name"
+               oninput="cashMemoDraft=null;closeCashMemo();updateBillingSubmitButton();saveUserOrderDraft()">
+
+        <label for="billingCustomerAddress" style="display:block;margin-top:10px">Buyer Address (optional)</label>
+        <textarea id="billingCustomerAddress" class="full-width" rows="2" maxlength="180"
+                  placeholder="Enter buyer address (optional)"
+                  oninput="cashMemoDraft=null;closeCashMemo();updateBillingSubmitButton();saveUserOrderDraft()"></textarea>
+        <label for="billingCustomerContact" style="display:block;margin-top:10px">Customer Contact / WhatsApp (optional)</label>
+        <input id="billingCustomerContact" class="full-width" type="tel" inputmode="tel" autocomplete="tel" maxlength="30"
+               placeholder="e.g. 9876543210 or +91 9876543210"
+               oninput="cashMemoDraft=null;closeCashMemo();updateBillingSubmitButton();saveUserOrderDraft()">
+
+    </div>
+
+</div>
+
+<div class="card">
+
+    <h3>Search Products</h3>
+
+    <div class="inventory-search-controls">
+        <div class="search-field">
+            <input id="billingSearch"
+                   class="search"
+                   placeholder="Search Product ID, Name or Category..."
+                   oninput="billingSearchPage=1;searchBillingProducts();updateSearchClearButton('billingSearch')">
+            <button class="search-clear-button" type="button" hidden
+                    aria-label="Clear billing product search" onclick="clearSearchInput('billingSearch')">×</button>
+        </div>
+        <select id="billingCategoryFilter" aria-label="Filter order products by category"
+                onchange="billingSearchPage=1;searchBillingProducts()">
+            <option value="All Categories">All Categories</option>
+        </select>
+    </div>
+
+    <div id="billingSearchResults"></div>
+    <div class="pagination" aria-label="Billing product search pages">
+        <button id="billingSearchPreviousPage" type="button" onclick="changeBillingSearchPage(-1)" disabled>Previous</button>
+        <span id="billingSearchPageInfo" class="page-info" aria-live="polite">Page 1 of 1</span>
+        <button id="billingSearchNextPage" type="button" onclick="changeBillingSearchPage(1)" disabled>Next</button>
+    </div>
+
+    <div class="order-items-panel">
+        <div class="order-items-title">Billing Items</div>
+        <div id="billingCart">No products added yet.</div>
+        <div id="billingStatus" class="small" role="status" aria-live="polite" style="margin-top:10px"></div>
+        <div class="order-submit-row">
+            <button id="submitBillingButton" class="yellow" onclick="submitBillingOrder()" disabled>
+                Confirm Order
             </button>
             <button id="generateCashMemoButton" class="blue" type="button" onclick="generateCashMemo()" hidden disabled>
                 Generate Cash Memo
@@ -1790,6 +1859,9 @@ let managementStockLoadInProgress = false;
 let managementView = "shop";
 const ORDER_SEARCH_ITEMS_PER_PAGE = 30;
 let orderSearchPage = 1;
+let billingSearchPage = 1;
+let billingSearchToken = 0;
+let billingSearchTimer = null;
 let returnSearchPage = 1;
 
 function updateCachedStock(rows) {
@@ -1816,7 +1888,10 @@ function updateCachedStock(rows) {
             : item;
     };
     cart = cart.map(refreshDraftItem);
+    billingCart = billingCart.map(refreshDraftItem);
     returnCart = returnCart.map(refreshDraftItem);
+    updateOrderSubmitButton();
+    updateBillingSubmitButton();
 }
 
 async function loadStockForIds(ids, force = false) {
@@ -1869,6 +1944,10 @@ let popularityTotals = {};
 let popularityTotalsReady = false;
 let popularityMigrationPromise = null;
 let cart = [];
+let billingCart = [];
+let billingQuantityDrafts = new Map();
+let billingSubmittedAndLocked = false;
+let billingSubmissionInProgress = false;
 let cashMemoDraft = null;
 let memoSendActionVersion=0;
 let cashMemoLogoDataUriPromise = null;
@@ -1916,15 +1995,17 @@ function saveUserOrderDraft() {
     const key = userDraftStorageKey();
     if (!key) return;
     try {
-        if (!cart.length && !returnCart.length) {
+        if (!cart.length && !returnCart.length && !billingCart.length) {
             localStorage.removeItem(key);
             return;
         }
         const draft = {
             orderType: document.getElementById("orderType")?.value || "Shop Order",
             customerName: document.getElementById("customerName")?.value || "",
-            customerAddress: document.getElementById("customerAddress")?.value || "",
-            customerContact: document.getElementById("customerContact")?.value || "",
+            billingCustomerName: document.getElementById("billingCustomerName")?.value || "",
+            billingCustomerAddress: document.getElementById("billingCustomerAddress")?.value || "",
+            billingCustomerContact: document.getElementById("billingCustomerContact")?.value || "",
+            billingCart: billingCart.map(item => ({id:item.id, name:item.name, category:item.category, qty:item.qty, note:item.note || ""})),
             returnType: document.getElementById("returnType")?.value || "Shop Return",
             returnCustomerName: document.getElementById("returnCustomerName")?.value || "",
             cart: cart.map(item => ({id:item.id, name:item.name, category:item.category, qty:item.qty, note:item.note || ""})),
@@ -1960,46 +2041,49 @@ function restoreDraftItems(items) {
 function restoreUserOrderDraft() {
     const key = userDraftStorageKey();
     if (!key) return;
-    cart = [];
-    returnCart = [];
+    cart = []; returnCart = []; billingCart = [];
+    cashMemoDraft = null;
+    billingQuantityDrafts.clear();
+    billingSubmittedAndLocked = false;
+    billingSubmissionInProgress = false;
     document.getElementById("orderType").value = "Shop Order";
     document.getElementById("returnType").value = "Shop Return";
-    document.getElementById("customerName").value = "";
-    document.getElementById("customerAddress").value = "";
-        document.getElementById("customerContact").value = "";
-    document.getElementById("returnCustomerName").value = "";
+    ["customerName","returnCustomerName","billingCustomerName","billingCustomerAddress","billingCustomerContact"].forEach(id=>document.getElementById(id).value="");
     try {
         const draft = JSON.parse(localStorage.getItem(key) || "null");
         if (draft && typeof draft === "object") {
             cart = restoreDraftItems(draft.cart);
             returnCart = restoreDraftItems(draft.returnCart);
+            if (canAccessBilling()) billingCart = restoreDraftItems(draft.billingCart);
+            const legacyBilling = canAccessBilling() && !Array.isArray(draft.billingCart) && draft.orderType === "Customer Order" && cart.length > 0;
+            if (legacyBilling) {
+                billingCart = cart; cart = [];
+                document.getElementById("billingCustomerName").value = String(draft.customerName || "");
+                document.getElementById("billingCustomerAddress").value = String(draft.customerAddress || "");
+                document.getElementById("billingCustomerContact").value = String(draft.customerContact || "");
+            } else {
+                if (["Shop Order","Customer Order"].includes(draft.orderType)) document.getElementById("orderType").value = draft.orderType;
+                document.getElementById("customerName").value = String(draft.customerName || "");
+                if (canAccessBilling()) {
+                    document.getElementById("billingCustomerName").value = String(draft.billingCustomerName || "");
+                    document.getElementById("billingCustomerAddress").value = String(draft.billingCustomerAddress || "");
+                    document.getElementById("billingCustomerContact").value = String(draft.billingCustomerContact || "");
+                }
+            }
+            if (["Shop Return","Customer Return"].includes(draft.returnType)) document.getElementById("returnType").value = draft.returnType;
+            document.getElementById("returnCustomerName").value = String(draft.returnCustomerName || "");
         }
-        const orderType = document.getElementById("orderType");
-        const returnType = document.getElementById("returnType");
-        if (draft && orderType && ["Shop Order", "Customer Order"].includes(draft.orderType)) orderType.value = draft.orderType;
-        if (draft && returnType && ["Shop Return", "Customer Return"].includes(draft.returnType)) returnType.value = draft.returnType;
-        document.getElementById("customerName").value = String(draft?.customerName || "");
-        document.getElementById("customerAddress").value = String(draft?.customerAddress || "");
-        document.getElementById("customerContact").value = String(draft?.customerContact || "");
-        document.getElementById("returnCustomerName").value = String(draft?.returnCustomerName || "");
-        toggleCustomer();
-        toggleReturnCustomer();
-        renderCart();
-        renderReturnCart();
-        if (cart.length || returnCart.length) refreshRestoredCartStock();
     } catch (error) {
         console.warn("Could not restore this device's order draft:", error);
-        cart = [];
-        returnCart = [];
-        toggleCustomer();
-        toggleReturnCustomer();
-        renderCart();
-        renderReturnCart();
+        cart = []; returnCart = []; billingCart = [];
     }
+    toggleCustomer(); toggleReturnCustomer();
+    renderCart(); renderReturnCart(); renderBillingCart();
+    if (cart.length || returnCart.length || billingCart.length) refreshRestoredCartStock();
 }
 
 function refreshRestoredCartStock() {
-    const ids = [...new Set([...cart, ...returnCart]
+    const ids = [...new Set([...cart, ...returnCart, ...billingCart]
         .filter(item => catalogProducts.some(product => String(product.id) === String(item.id)))
         .map(item => String(item.id)))];
     if (!ids.length) return;
@@ -2010,8 +2094,10 @@ function refreshRestoredCartStock() {
         };
         cart = cart.map(refresh);
         returnCart = returnCart.map(refresh);
+        billingCart = billingCart.map(refresh);
         renderCart();
         renderReturnCart();
+        renderBillingCart();
     }).catch(error => console.warn("Could not refresh live stock for saved draft items:", error));
 }
 
@@ -2046,6 +2132,8 @@ let historySearchActive = false;
 // ROLE SYSTEM
 // ======================================
 
+function canAccessBilling() { return role === "admin" || role === "coadmin"; }
+
 function changeRole(assignedRole) {
 
     if (assignedRole) role = assignedRole;
@@ -2078,6 +2166,7 @@ function changeRole(assignedRole) {
             (
                 page.includes("management") ||
                 page.includes("customerManagement") ||
+                page.includes("'billing'") ||
                 page.includes("users") ||
                 (page.includes("history") && !page.includes("staffhistory"))
             )
@@ -2123,6 +2212,10 @@ function showPage(id, button) {
 
     const previousPageId = document.querySelector(".page.active")?.id;
 
+    if (id === "billing" && !canAccessBilling()) {
+        alert("Only Admin and Co-Admin can access Billings.");
+        return;
+    }
     if ((id === "management" || id === "customerManagement") && role === "staff") {
         alert("Staff cannot access order management.");
         return;
@@ -2172,7 +2265,8 @@ if (previousPageId && previousPageId !== id) resetPageSearch(previousPageId);
         refreshAdminOrderHistory(true);
     }
     if (id === "staffhistory") renderStaffOrderHistory();
-    if (id === "order") searchProducts();
+    if (id === "order") { renderCart(); searchProducts(); }
+    if (id === "billing") { renderBillingCart(); searchBillingProducts(); }
     if (id === "returns") searchReturnProducts();
     if (id === "dashboard") updateDashboard();
 
@@ -2199,10 +2293,13 @@ function resetPageSearch(pageId) {
         if (!cart.length) {
             document.getElementById("orderType").value = "Shop Order";
             document.getElementById("customerName").value = "";
-            document.getElementById("customerAddress").value = "";
-        document.getElementById("customerContact").value = "";
             toggleCustomer();
         }
+    } else if (pageId === "billing") {
+        closeCashMemo();
+        clearSearchInput("billingSearch", false);
+        billingSearchPage = 1;
+        document.getElementById("billingCategoryFilter").value = "All Categories";
     } else if (pageId === "returns") {
         clearSearchInput("returnSearch", false);
         returnSearchPage = 1;
@@ -2400,6 +2497,7 @@ async function saveProductUnitPrice(productId) {
         await window.firebaseData.setProductUnitPrice(productId, unitPrice);
         products = products.map(product => String(product.id) === String(productId) ? {...product, unitPrice} : product);
         cart = cart.map(item => String(item.id) === String(productId) ? {...item, unitPrice} : item);
+        billingCart = billingCart.map(item => String(item.id) === String(productId) ? {...item, unitPrice} : item);
         editingProductPrices.delete(String(productId));
         cashMemoDraft = null;
         closeCashMemo();
@@ -2408,7 +2506,7 @@ async function saveProductUnitPrice(productId) {
             document.getElementById("productImportStatus").textContent = `Saved rate for Product ID ${productId}.`;
         }
         updateOrderSubmitButton();
-        if (document.getElementById("orderType")?.value === "Customer Order") renderCart();
+        renderBillingCart();
         await renderInventory(false);
     } catch (error) {
         console.error("Could not save product rate:", error);
@@ -2455,7 +2553,7 @@ window.stockAppInitializeRequirementCategories = initializeRequirementCategories
 function initializeInventoryCategories() {
     const categories = [...new Set(catalogProducts.map(product => String(product.category || "").trim()).filter(Boolean))]
         .sort((a, b) => a.localeCompare(b));
-    ["inventoryCategoryFilter", "orderCategoryFilter", "returnCategoryFilter"].forEach(id => {
+    ["inventoryCategoryFilter", "orderCategoryFilter", "billingCategoryFilter", "returnCategoryFilter"].forEach(id => {
         const select = document.getElementById(id);
         if (!select) return;
         const previous = select.value || "All Categories";
@@ -2800,13 +2898,17 @@ async function updateInventoryFromFile() {
         );
         products = (result.products || normalizedInventory).map(product => ({...product, stockReady:true}));
         const updatedProductsById = new Map(products.map(product => [String(product.id), product]));
-        cart = cart.map(item => {
+        const refreshImportedItem = item => {
             const updated = updatedProductsById.get(String(item.id));
-            return updated ? {...item, stock:updated.stock, unitPrice:updated.unitPrice ?? null, stockReady:true} : item;
-        });
+            return updated ? {...item, stock:updated.stock, unitPrice:updated.unitPrice ?? null, stockReady:true} : {...item, stock:0,stockReady:false,unitPrice:null};
+        };
+        cart = cart.map(refreshImportedItem);
+        billingCart = billingCart.map(refreshImportedItem);
+        returnCart = returnCart.map(refreshImportedItem);
         cashMemoDraft = null;
         closeCashMemo();
         stockCacheTimes = new Map(products.map(product => [String(product.id), Date.now()]));
+        renderBillingCart();
         inventoryPage = 1;
         document.getElementById("inventorySearch").value = "";
         document.getElementById("productImportFile").value = "";
@@ -2875,10 +2977,7 @@ function toggleCustomer() {
 
     if (type !== "Customer Order") {
         document.getElementById("customerName").value = "";
-        document.getElementById("customerAddress").value = "";
-        document.getElementById("customerContact").value = "";
-        cashMemoDraft = null;
-        closeCashMemo();
+
     }
     clearSearchInput("orderSearch", false);
     renderCart();
@@ -2911,6 +3010,10 @@ function clearSearchInput(inputId, focusAfterClear = true) {
         orderQuantityDrafts.clear();
         orderSearchPage = 1;
         searchProducts();
+    } else if (inputId === "billingSearch") {
+        billingQuantityDrafts.clear();
+        billingSearchPage = 1;
+        searchBillingProducts();
     } else if (inputId === "returnSearch") {
         returnQuantityDrafts.clear();
         returnSearchPage = 1;
@@ -2927,12 +3030,16 @@ function setOrderQuantityDraft(id, value) {
 }
 
 
+function setBillingQuantityDraft(id,value) {
+    if (canAccessBilling()) billingQuantityDrafts.set(id,String(value));
+}
+
 function setReturnQuantityDraft(id, value) {
     returnQuantityDrafts.set(id, String(value));
 }
 
 
-function isProductLockedForManagement(productId, requestKind = "order", requestType = "Shop Order") {
+function isProductLockedForManagement(productId, requestKind = "order", requestType = "Shop Order", requestSource = "order") {
     return orders.some(order => {
         const matchingItem = Array.isArray(order.items)
             ? order.items.find(item => String(item.id) === String(productId))
@@ -2944,6 +3051,8 @@ function isProductLockedForManagement(productId, requestKind = "order", requestT
 
         const existingType = order.type === "Customer Order" ? "Customer Order" : "Shop Order";
         if (existingType !== requestType) return false;
+        // Billing and ordinary Customer Orders share management, not item locks.
+        if (requestType === "Customer Order" && (order.orderSource === "billing" ? "billing" : "order") !== requestSource) return false;
 
         // Shop items remain locked until Admin/Co-Admin clears Order Management.
         // Customer items unlock only after stock-out is completed.
@@ -2982,6 +3091,7 @@ function updateProductSearchPagination(prefix, total, currentPage) {
     const pages = Math.max(1, Math.ceil(total / ORDER_SEARCH_ITEMS_PER_PAGE));
     const page = Math.min(Math.max(1, currentPage), pages);
     if (prefix === "orderSearch") orderSearchPage = page;
+    else if (prefix === "billingSearch") billingSearchPage = page;
     else returnSearchPage = page;
     const start = total ? (page - 1) * ORDER_SEARCH_ITEMS_PER_PAGE + 1 : 0;
     const end = Math.min(page * ORDER_SEARCH_ITEMS_PER_PAGE, total);
@@ -3115,10 +3225,7 @@ function renderCart() {
                 <div class="small">
                     ${escapeHTML(p.id)} · Available: ${p.stockReady ? p.stock : catalogProducts.some(product => String(product.id) === String(p.id)) ? "Checking live stock…" : "No longer in inventory"}
                 </div>
-                ${document.getElementById("orderType")?.value === "Customer Order" ? `
-                    <div class="small customer-order-rate">
-                        ${p.unitPrice == null ? "Rate not set" : `Rate: ${escapeHTML(formatCurrencyAmount(p.unitPrice))} · Amount: ${escapeHTML(formatCurrencyAmount(Number(p.unitPrice) * Number(p.qty)))}`}
-                    </div>` : ""}
+
             </div>
 
             <input type="number"
@@ -3153,24 +3260,11 @@ function updateOrderSubmitButton() {
     if (!button) return;
     const customerOrder = document.getElementById("orderType")?.value === "Customer Order";
     const submitted = orderSubmittedAndLocked;
-    const pricesReady = cart.every(item => item.unitPrice != null && Number.isFinite(Number(item.unitPrice)) && Number(item.unitPrice) >= 0);
     button.classList.toggle("green", submitted);
     button.classList.toggle("yellow", !submitted);
     button.textContent = submitted ? (customerOrder ? "Confirmed ✓" : "Submitted ✓") : (customerOrder ? "Confirm Order" : "Submit Order");
-    if (cashMemoDraft && cashMemoDraft.signature !== getCashMemoSignature()) {
-        cashMemoDraft = null;
-        closeCashMemo();
-    }
-    const memoReady = customerOrder && cashMemoDraft && cashMemoDraft.signature === getCashMemoSignature();
-    button.disabled = submitted || orderSubmissionInProgress || cart.length === 0 || cart.some(item => !item.stockReady) || !orderSequenceReady || (customerOrder && (!pricesReady || !memoReady));
-
-    const memoButton = document.getElementById("generateCashMemoButton");
-    if (memoButton) {
-        memoButton.hidden = !customerOrder;
-        memoButton.disabled = cart.length === 0 || orderSubmissionInProgress || orderSubmittedAndLocked || !orderSequenceReady || !document.getElementById("customerName")?.value.trim() || !pricesReady;
-    }
+    button.disabled = !window.ordersDataReady || submitted || orderSubmissionInProgress || cart.length === 0 || cart.some(item => !item.stockReady) || !orderSequenceReady || (customerOrder && !document.getElementById("customerName")?.value.trim());
 }
-
 
 function updateQty(i, value) {
 
@@ -3207,6 +3301,243 @@ function removeCart(i) {
     cart.splice(i,1);
     renderCart();
     searchProducts();
+
+}
+
+
+function changeBillingSearchPage(direction) {
+    billingSearchPage = Math.max(1, billingSearchPage + direction);
+    searchBillingProducts();
+}
+
+function searchBillingProducts() {
+    if (!canAccessBilling()) return;
+    const query = document.getElementById("billingSearch").value.toLowerCase().trim();
+    const selectedCategory = document.getElementById("billingCategoryFilter")?.value || "All Categories";
+    const selectedOrderType = "Customer Order";
+    const loadToken = ++billingSearchToken;
+    clearTimeout(billingSearchTimer);
+    if (!query && selectedCategory === "All Categories") {
+        document.getElementById("billingSearchResults").innerHTML = "";
+        updateProductSearchPagination("billingSearch", 0, 1);
+        return;
+    }
+    const allResults = catalogProducts.filter(product =>
+        (selectedCategory === "All Categories" || product.category === selectedCategory) &&
+        [product.id, product.name, product.category].some(value =>
+            !query || String(value || "").toLowerCase().includes(query)
+        )
+    );
+    const pageCount = Math.max(1, Math.ceil(allResults.length / ORDER_SEARCH_ITEMS_PER_PAGE));
+    billingSearchPage = Math.min(Math.max(1, billingSearchPage), pageCount);
+    const offset = (billingSearchPage - 1) * ORDER_SEARCH_ITEMS_PER_PAGE;
+    const results = allResults.slice(offset, offset + ORDER_SEARCH_ITEMS_PER_PAGE);
+    updateProductSearchPagination("billingSearch", allResults.length, billingSearchPage);
+    document.getElementById("billingSearchResults").innerHTML = results.map(product => {
+        const stockProduct = products.find(item => item.id === product.id);
+        const liveProduct = stockProduct || {...product, stock:0, stockReady:false};
+        const cartItem = billingCart.find(item => item.id === product.id);
+        const locked = isProductLockedForManagement(product.id, "order", selectedOrderType, "billing") || billingCart.some(item=>item.id===product.id);
+        const waitingForOrders = !window.ordersDataReady;
+        const quantityValue = billingQuantityDrafts.has(product.id) ? billingQuantityDrafts.get(product.id) : (cartItem?.qty ?? "");
+        return `
+        <div class="product-result">
+            <div class="product-result-main">
+                <strong>${escapeHTML(product.name)}</strong>
+                <div class="small">${escapeHTML(product.id)} · ${escapeHTML(product.category)} · Available: ${liveProduct.stockReady ? liveProduct.stock : "Loading…"}</div>
+            </div>
+            <div class="product-order-controls">
+                <input id="billingQty-${escapeAttr(product.id)}" type="number" min="0" max="${liveProduct.stock}" value="${escapeAttr(quantityValue)}" placeholder="Qty"
+                       oninput="setBillingQuantityDraft('${escapeAttr(product.id)}',this.value)"
+                       aria-label="Order quantity for ${escapeAttr(product.name)}"
+                       ${locked || waitingForOrders || !liveProduct.stockReady || liveProduct.stock <= 0 ? "disabled" : ""}>
+                <button class="add-to-cart-button ${locked ? "added-locked" : ""}" onclick="addToBillingCart('${escapeAttr(product.id)}')"
+                        ${locked || waitingForOrders || !liveProduct.stockReady || liveProduct.stock <= 0 ? "disabled" : ""}>
+                    ${locked ? "Added ✓" : waitingForOrders || !liveProduct.stockReady ? "Loading…" : "Add"}
+                </button>
+            </div>
+        </div>`;
+    }).join("") || '<div class="small" style="padding:12px 0">No matching products found.</div>';
+    const now = Date.now();
+    const refreshNeeded = results.some(product => !stockCacheTimes.has(String(product.id)) || now - stockCacheTimes.get(String(product.id)) > 60000);
+    if (results.length && window.productDataReady && refreshNeeded) {
+        billingSearchTimer = setTimeout(async () => {
+            try {
+                await loadStockForIds(results.map(product => product.id));
+                if (loadToken === billingSearchToken) searchBillingProducts();
+            } catch (error) {
+                console.error("Could not load matching product stock:", error);
+                if (loadToken === billingSearchToken) document.getElementById("billingSearchResults").insertAdjacentHTML("beforeend", '<div class="small" style="padding:8px 0;color:#b91c1c">Could not load stock. Check Firebase access and try again.</div>');
+            }
+        }, 250);
+    }
+}
+
+// ORDER ITEMS
+// ======================================
+
+async function addToBillingCart(id) {
+    if (!canAccessBilling() || billingSubmissionInProgress) return;
+
+    if (!window.ordersDataReady) return;
+    try {
+        await loadStockForIds([id], true);
+    } catch (error) {
+        alert("Could not check current product stock. Check your connection and try again.");
+        return;
+    }
+    if (!canAccessBilling() || billingSubmissionInProgress) return;
+    let p = products.find(x => x.id === id);
+
+    if (!p || !p.stockReady) return;
+
+    if (isProductLockedForManagement(id, "order", "Customer Order", "billing") || billingCart.some(item=>item.id===id)) return;
+
+    let quantityInput = document.getElementById("billingQty-" + id);
+    let qty = Number(quantityInput ? quantityInput.value : (billingQuantityDrafts.get(id) || 1));
+
+    if (!Number.isInteger(qty) || qty < 1 || qty > p.stock) {
+        alert("Enter a valid quantity within available stock.");
+        if (quantityInput) quantityInput.focus();
+        return;
+    }
+
+    let existing = billingCart.find(x => x.id === id);
+
+    if (existing) {
+        existing.qty = qty;
+        existing.stock = p.stock;
+    } else {
+        billingCart.push({...p,qty,note:""});
+    }
+    billingQuantityDrafts.delete(id);
+
+    if (billingSubmittedAndLocked) billingSubmittedAndLocked = false;
+    updateBillingSubmitButton();
+
+    renderBillingCart();
+    searchBillingProducts();
+}
+
+
+function renderBillingCart() {
+
+    document.getElementById("billingCart").innerHTML =
+
+        billingCart.map((p,i) => `
+
+        <div class="cart-row">
+
+            <div class="cart-row-main">
+                <strong>${escapeHTML(p.name)}</strong>
+                <div class="small">
+                    ${escapeHTML(p.id)} · Available: ${p.stockReady ? p.stock : catalogProducts.some(product => String(product.id) === String(p.id)) ? "Checking live stock…" : "No longer in inventory"}
+                </div>
+                ${document.getElementById("billingType")?.value === "Customer Order" ? `
+                    <div class="small customer-order-rate">
+                        ${p.unitPrice == null ? "Rate not set" : `Rate: ${escapeHTML(formatCurrencyAmount(p.unitPrice))} · Amount: ${escapeHTML(formatCurrencyAmount(Number(p.unitPrice) * Number(p.qty)))}`}
+                    </div>` : ""}
+            </div>
+
+            <input type="number"
+                   min="1"
+                   max="${p.stock}"
+                   value="${p.qty}"
+                   aria-label="Quantity for ${escapeAttr(p.name)}"
+                   ${p.stockReady ? "" : "disabled"}
+                   onchange="updateBillingQty(${i},this.value)">
+
+            <textarea class="cart-item-note" maxlength="300" rows="2"
+                      aria-label="Note for ${escapeAttr(p.name)}"
+                      placeholder="Note for this item (optional)"
+                      oninput="updateBillingCartNote(${i},this.value)">${escapeHTML(p.note || "")}</textarea>
+
+            <button class="red"
+                    onclick="removeBillingCart(${i})">
+                Remove
+            </button>
+
+        </div>
+
+        `).join("") || '<div class="small">No products added yet.</div>';
+
+    updateBillingSubmitButton();
+    saveUserOrderDraft();
+
+}
+
+function updateBillingSubmitButton() {
+    const button = document.getElementById("submitBillingButton");
+    if (!button) return;
+    const customerOrder = true;
+    const submitted = billingSubmittedAndLocked;
+    const pricesReady = billingCart.every(item => item.unitPrice != null && Number.isFinite(Number(item.unitPrice)) && Number(item.unitPrice) >= 0);
+    button.classList.toggle("green", submitted);
+    button.classList.toggle("yellow", !submitted);
+    button.textContent = submitted ? (customerOrder ? "Confirmed ✓" : "Submitted ✓") : (customerOrder ? "Confirm Order" : "Submit Order");
+    if (cashMemoDraft && cashMemoDraft.signature !== getCashMemoSignature()) {
+        cashMemoDraft = null;
+        closeCashMemo();
+    }
+    const memoReady = customerOrder && cashMemoDraft && cashMemoDraft.signature === getCashMemoSignature();
+    button.disabled = !canAccessBilling() || !window.ordersDataReady || submitted || billingSubmissionInProgress || billingCart.length === 0 || billingCart.some(item => !item.stockReady) || !orderSequenceReady || (customerOrder && (!pricesReady || !memoReady));
+
+    const status = document.getElementById("billingStatus");
+    if (status) {
+        const missing = billingCart.filter(item => item.unitPrice == null || !Number.isFinite(Number(item.unitPrice)) || Number(item.unitPrice) < 0);
+        status.textContent = submitted ? "Billing confirmed." : !billingCart.length ? "" :
+            !window.ordersDataReady || !orderSequenceReady || billingCart.some(item=>!item.stockReady) ? "Checking order and product data…" :
+            !document.getElementById("billingCustomerName").value.trim() ? "Enter the customer name." :
+            missing.length ? "Set the Unit Price in Inventory for: "+missing.map(item=>item.name+" ("+item.id+")").join(", ") :
+            !memoReady ? "Generate the cash memo to enable Confirm Order." : "Cash memo ready. Confirm the order when finished.";
+        status.style.color = missing.length && billingCart.length ? "#b91c1c" : "";
+    }
+    const memoButton = document.getElementById("generateCashMemoButton");
+    if (memoButton) {
+        memoButton.hidden = !customerOrder;
+        memoButton.disabled = !canAccessBilling() || !window.ordersDataReady || billingCart.some(item=>!item.stockReady) || billingCart.length === 0 || billingSubmissionInProgress || billingSubmittedAndLocked || !orderSequenceReady || !document.getElementById("billingCustomerName")?.value.trim() || !pricesReady;
+    }
+}
+
+
+function updateBillingQty(i, value) {
+    if (!canAccessBilling() || billingSubmissionInProgress || !billingCart[i]) return;
+
+    let qty = Number(value);
+
+    if (
+        !Number.isInteger(qty) ||
+        qty < 1 ||
+        qty > billingCart[i].stock
+    ) {
+        alert("Enter a valid quantity within available stock.");
+        renderBillingCart();
+        return;
+    }
+
+    billingCart[i].qty = qty;
+    billingQuantityDrafts.delete(billingCart[i].id);
+    saveUserOrderDraft();
+    renderBillingCart();
+    searchBillingProducts();
+
+}
+
+
+function updateBillingCartNote(index, value) {
+    if (!canAccessBilling() || billingSubmissionInProgress) return;
+    if (billingCart[index]) billingCart[index].note = value.slice(0, 300);
+    saveUserOrderDraft();
+}
+
+
+function removeBillingCart(i) {
+    if (!canAccessBilling() || billingSubmissionInProgress) return;
+
+    if (billingCart[i]) billingQuantityDrafts.delete(billingCart[i].id);
+    billingCart.splice(i,1);
+    renderBillingCart();
+    searchBillingProducts();
 
 }
 
@@ -3467,6 +3798,7 @@ async function submitReturn() {
 
 async function submitOrder() {
 
+    if (!window.ordersDataReady || !["admin","coadmin","staff"].includes(role)) return;
     if (orderSubmissionInProgress || orderSubmittedAndLocked || !orderSequenceReady) return;
 
     if (cart.length === 0) {
@@ -3483,15 +3815,6 @@ async function submitOrder() {
         alert("Enter customer name.");
         return;
     }
-    if (type === "Customer Order" && cart.some(item => item.unitPrice == null || !Number.isFinite(Number(item.unitPrice)) || Number(item.unitPrice) < 0)) {
-        alert("Enter a Unit Price for every item in Inventory before confirming this customer order.");
-        return;
-    }
-    if (type === "Customer Order" && (!cashMemoDraft || cashMemoDraft.signature !== getCashMemoSignature())) {
-        alert("Generate or refresh the cash memo after making changes, then confirm the customer order.");
-        return;
-    }
-
     const lockedOrderItems = cart.filter(item =>
         isProductLockedForManagement(item.id, "order", type)
     );
@@ -3505,7 +3828,7 @@ async function submitOrder() {
 
         let current = products.find(p => p.id === item.id);
 
-        if (!current || item.qty > current.stock) {
+        if (!current || !current.stockReady || !Number.isSafeInteger(item.qty) || item.qty < 1 || item.qty > current.stock) {
             alert("Available stock changed for " + item.name);
             return;
         }
@@ -3519,10 +3842,7 @@ async function submitOrder() {
 
         type,
         customer,
-        ...(type === "Customer Order" ? {
-            customerAddress: String(document.getElementById("customerAddress").value || "").trim(),
-            customerContact: String(document.getElementById("customerContact").value || "").trim()
-        } : {}),
+
 
         ...currentSubmitterFields(),
 
@@ -3534,7 +3854,6 @@ async function submitOrder() {
             name:p.name,
             category:p.category,
             qty:p.qty,
-            ...(type === "Customer Order" ? {unitPrice:Number(p.unitPrice), lineTotal:Math.round(Number(p.unitPrice) * Number(p.qty) * 100) / 100} : {}),
             note:String(p.note || "").trim(),
             status:"Pending",
             adminApproved:false
@@ -3561,8 +3880,6 @@ async function submitOrder() {
     addActivity("Submitted " + order.id);
 
     cart = [];
-    cashMemoDraft = null;
-    closeCashMemo();
     orderQuantityDrafts.clear();
 
     renderCart();
@@ -3576,6 +3893,125 @@ async function submitOrder() {
     updateDashboard();
 
     alert("Order submitted successfully! " + order.id);
+
+}
+
+
+// BILLING SUBMIT
+async function submitBillingOrder() {
+
+    if (!canAccessBilling() || !window.ordersDataReady) return;
+    if (billingSubmissionInProgress || billingSubmittedAndLocked || !orderSequenceReady) return;
+
+    if (billingCart.length === 0) {
+        alert("Please select products first.");
+        return;
+    }
+
+    const type = "Customer Order";
+
+    let customer = document.getElementById("billingCustomerName")
+        .value.trim();
+
+    if (type === "Customer Order" && !customer) {
+        alert("Enter customer name.");
+        return;
+    }
+    if (type === "Customer Order" && billingCart.some(item => item.unitPrice == null || !Number.isFinite(Number(item.unitPrice)) || Number(item.unitPrice) < 0)) {
+        alert("Enter a Unit Price for every item in Inventory before confirming this customer order.");
+        return;
+    }
+    if (type === "Customer Order" && (!cashMemoDraft || cashMemoDraft.signature !== getCashMemoSignature())) {
+        alert("Generate or refresh the cash memo after making changes, then confirm the customer order.");
+        return;
+    }
+
+    const lockedOrderItems = billingCart.filter(item =>
+        isProductLockedForManagement(item.id, "order", type, "billing")
+    );
+    if (lockedOrderItems.length) {
+        alert(`These item(s) already have an active ${type.toLowerCase()}: ${lockedOrderItems.map(item => item.name).join(", ")}.`);
+        searchBillingProducts();
+        return;
+    }
+
+    for (let item of billingCart) {
+
+        let current = products.find(p => p.id === item.id);
+
+        if (!current || !current.stockReady || !Number.isSafeInteger(item.qty) || item.qty<1 || item.qty > current.stock) {
+            alert("Available stock changed for " + item.name);
+            return;
+        }
+
+    }
+
+    let order = {
+
+        id: formatRequestId("order", type, activeOrderSequence),
+        recordId: "ORDREC-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10),
+
+        type,
+        orderSource:"billing",
+        customer,
+        ...(type === "Customer Order" ? {
+            customerAddress: String(document.getElementById("billingCustomerAddress").value || "").trim(),
+            customerContact: String(document.getElementById("billingCustomerContact").value || "").trim()
+        } : {}),
+
+        ...currentSubmitterFields(),
+
+        date: formatDateTime12h(new Date()),
+        createdAtValue: Date.now(),
+
+        items: billingCart.map(p => ({
+            id:p.id,
+            name:p.name,
+            category:p.category,
+            qty:p.qty,
+            ...(type === "Customer Order" ? {unitPrice:Number(p.unitPrice), lineTotal:Math.round(Number(p.unitPrice) * Number(p.qty) * 100) / 100} : {}),
+            note:String(p.note || "").trim(),
+            status:"Pending",
+            adminApproved:false
+        }))
+
+    };
+
+    billingSubmissionInProgress = true;
+    updateBillingSubmitButton();
+    try {
+        if (!window.firebaseData?.setOrder) throw new Error("Firebase is not ready.");
+        await window.firebaseData.setOrder(order);
+    } catch (error) {
+        console.error("Could not submit order:", error);
+        billingSubmissionInProgress = false;
+        updateBillingSubmitButton();
+        alert("The order could not be submitted. Check your connection and try again.");
+        return;
+    }
+    billingSubmissionInProgress = false;
+    orders = upsertOrder(orders, order);
+    billingSubmittedAndLocked = true;
+
+    addActivity("Submitted " + order.id);
+
+    billingCart = [];
+    ["billingCustomerName","billingCustomerAddress","billingCustomerContact"].forEach(id=>document.getElementById(id).value="");
+    cashMemoDraft = null;
+    closeCashMemo();
+    billingQuantityDrafts.clear();
+
+    renderBillingCart();
+
+    document.getElementById("billingSearch").value = "";
+    document.getElementById("billingSearchResults").innerHTML = "";
+    updateSearchClearButton("billingSearch");
+    renderBillingCart();
+    updateBillingSubmitButton();
+
+    updateDashboard();
+
+    alert("Billing confirmed successfully! " + order.id);
 
 }
 
@@ -3767,6 +4203,7 @@ async function clearOrderManagement() {
         activeOrderSequence = result.nextSequence;
         renderManagement();
         searchProducts();
+        searchBillingProducts();
         searchReturnProducts();
         updateDashboard();
         renderOrderHistory();
@@ -3792,6 +4229,7 @@ async function clearOrderManagement() {
             });
             renderManagement();
             searchProducts();
+            searchBillingProducts();
             searchReturnProducts();
             updateDashboard();
             renderOrderHistory();
@@ -3864,7 +4302,7 @@ function renderManagementList(containerId, pageMode, panelId) {
             const hasOpenQuantityChange=quantityChangeRequestFor(orderRecordKey(order),item.id)?.status==="Pending";
             return `<tr>
                 <td>${escapeHTML(order.id)}</td>
-                <td><span class="badge ${isReturn?"badge-return":"badge-order"}">${escapeHTML(order.type)}</span></td>
+                <td><span class="badge ${isReturn?"badge-return":"badge-order"}">${escapeHTML(order.type)}</span>${order.orderSource==="billing"?'<div class="small" style="margin-top:5px;color:#475569">Billing</div>':""}</td>
                 <td>${escapeHTML(submitterLabel(order))} · ${escapeHTML(formatDateTime12h(order.createdAtValue||order.date))}${order.customer?`<br>${escapeHTML(order.customer)}`:""}</td>
                 <td>${escapeHTML(item.id)}</td><td class="important-product-name">${escapeHTML(item.name)}</td>
                 <td class="management-requested-qty">${canEditQuantities&&!completed?`<input class="management-qty-input" type="number" min="1" step="1" value="${Number(item.qty)||1}" aria-label="Quantity for ${escapeAttr(item.name)} in order ${escapeAttr(order.id)}" onchange="updateOrderQuantity('${escapeAttr(orderRecordKey(order))}','${escapeAttr(item.id)}',this.value)">`:item.qty}</td>
@@ -5166,7 +5604,8 @@ window.stockAppApplyFirebaseData = function(data) {
     if (data.settingsReady) {
         orderSequenceReady = true;
         updateOrderSubmitButton();
-      updateReturnSubmitButton();
+        updateBillingSubmitButton();
+        updateReturnSubmitButton();
     }
     if (document.getElementById("stockApp").style.display !== "none") {
         if (document.getElementById("inventory")?.classList.contains("active")) renderInventory();
@@ -5177,6 +5616,7 @@ window.stockAppApplyFirebaseData = function(data) {
         }
         if (document.getElementById("staffhistory")?.classList.contains("active")) renderStaffOrderHistory();
         if (document.getElementById("order")?.classList.contains("active")) searchProducts();
+        if (document.getElementById("billing")?.classList.contains("active")) { renderBillingCart(); searchBillingProducts(); }
         if (document.getElementById("returns")?.classList.contains("active")) searchReturnProducts();
         updateDashboard();
     }
@@ -5201,6 +5641,7 @@ window.stockAppSetRole = async function(assignedRole, email, profileData = {}, u
     changeRole(assignedRole);
     renderCart();
     renderReturnCart();
+    renderBillingCart();
 };
 
 window.stockAppShowLogin = function(message = "") {
@@ -5287,17 +5728,17 @@ const CASH_MEMO_BUSINESS = {
 };
 
 function getCashMemoSignature() {
-    const customer = String(document.getElementById("customerName")?.value || "").trim();
-    const address = String(document.getElementById("customerAddress")?.value || "").trim();
+    const customer = String(document.getElementById("billingCustomerName")?.value || "").trim();
+    const address = String(document.getElementById("billingCustomerAddress")?.value || "").trim();
     const orderId = orderSequenceReady
         ? formatRequestId("order", "Customer Order", activeOrderSequence)
         : "";
     return JSON.stringify({
         customer,
         address,
-        contact:String(document.getElementById("customerContact")?.value || "").trim(),
+        contact:String(document.getElementById("billingCustomerContact")?.value || "").trim(),
         orderId,
-        items:cart.map(item => ({id:String(item.id), qty:Number(item.qty), unitPrice:item.unitPrice == null ? null : Number(item.unitPrice)}))
+        items:billingCart.map(item => ({id:String(item.id), qty:Number(item.qty), unitPrice:item.unitPrice == null ? null : Number(item.unitPrice)}))
     });
 }
 
@@ -5366,21 +5807,22 @@ async function loadCashMemoLogoDataUri() {
 }
 
 async function generateCashMemo() {
-    if(document.getElementById("orderType")?.value!=="Customer Order")return;
-    const customer=String(document.getElementById("customerName")?.value||"").trim();
-    const address=String(document.getElementById("customerAddress")?.value||"").trim();
-    const contact=String(document.getElementById("customerContact")?.value||"").trim();
+    if(!canAccessBilling() || !window.ordersDataReady || billingSubmissionInProgress || !document.getElementById("billing")?.classList.contains("active"))return;
+    const customer=String(document.getElementById("billingCustomerName")?.value||"").trim();
+    const address=String(document.getElementById("billingCustomerAddress")?.value||"").trim();
+    const contact=String(document.getElementById("billingCustomerContact")?.value||"").trim();
     if(!customer){alert("Enter customer name before generating the cash memo.");return;}
-    if(!cart.length){alert("Add at least one item before generating the cash memo.");return;}
-    const missing=cart.filter(item=>item.unitPrice==null||!Number.isFinite(Number(item.unitPrice))||Number(item.unitPrice)<0);
+    if(!billingCart.length){alert("Add at least one item before generating the cash memo.");return;}
+    if(billingCart.some(item=>!item.stockReady)){alert("Wait for live product stock to load.");return;}
+    const missing=billingCart.filter(item=>item.unitPrice==null||!Number.isFinite(Number(item.unitPrice))||Number(item.unitPrice)<0);
     if(missing.length){alert(`Set a Unit Price in Inventory for: ${missing.map(item=>item.id+" "+item.name).join(", ")}.`);return;}
     if(!orderSequenceReady){alert("The order number is still loading. Try again in a moment.");return;}
-    const items=cart.map(item=>({id:String(item.id),name:String(item.name),qty:Number(item.qty),unitPrice:Number(item.unitPrice)}));
+    const items=billingCart.map(item=>({id:String(item.id),name:String(item.name),qty:Number(item.qty),unitPrice:Number(item.unitPrice)}));
     const total=items.reduce((sum,item)=>sum+Math.round(item.qty*item.unitPrice*100),0)/100;
     const signature=getCashMemoSignature();
     try {
         const logoDataUri = await loadCashMemoLogoDataUri();
-        if(signature!==getCashMemoSignature() || document.getElementById("orderType")?.value!=="Customer Order")return;
+        if(!canAccessBilling() || !document.getElementById("billing")?.classList.contains("active") || signature!==getCashMemoSignature())return;
         cashMemoDraft={
             number:formatRequestId("order","Customer Order",activeOrderSequence),
             date:formatDateTime12h(new Date()),customer,address,contact,items,total,
@@ -5391,7 +5833,7 @@ async function generateCashMemo() {
         renderCashMemoPages(cashMemoDraft);
         const modal=document.getElementById("cashMemoModal");
         modal.hidden=false;
-        updateOrderSubmitButton();
+        updateBillingSubmitButton();
         prepareCashMemoFiles(cashMemoDraft);
     } catch (error) {
         console.error("Could not load the Cash Memo logo:",error);
@@ -5692,6 +6134,7 @@ function memoPictureCopyLinks(status,files,combined,isCurrent){
     });
 }
 async function memoFileAction(action,format){
+    if(!canAccessBilling())return;
     closeMemoMenus();
     const data=cashMemoDraft;
     if(!memoPrepared||memoPrepared.data!==data)return;
@@ -6520,6 +6963,7 @@ async function startWorkspace(user, role, profileData = {}) {
   window.ordersDataReady = false;
   orderSequenceReady = false;
   updateOrderSubmitButton();
+  updateBillingSubmitButton();
   updateReturnSubmitButton();
   const data = {orders: [], settings: {}, settingsReady: false};
   const publish = () => window.stockAppApplyFirebaseData(data);
@@ -6574,6 +7018,15 @@ onAuthStateChanged(auth, async user => {
     signedInIdentity = {uid:"", email:"", displayName:"", staffCode:""};
     cart = [];
     returnCart = [];
+    billingCart = [];
+    cashMemoDraft = null;
+    closeCashMemo();
+    ["billingCustomerName","billingCustomerAddress","billingCustomerContact"].forEach(id=>document.getElementById(id).value="");
+    billingQuantityDrafts.clear();
+    billingSubmittedAndLocked = false;
+    billingSubmissionInProgress = false;
+    clearTimeout(billingSearchTimer);
+    billingSearchToken++;
     orderQuantityDrafts.clear();
     returnQuantityDrafts.clear();
     orderSubmittedAndLocked = false;
@@ -6587,6 +7040,7 @@ onAuthStateChanged(auth, async user => {
     clearListeners();
     orderSequenceReady = false;
     updateOrderSubmitButton();
+    updateBillingSubmitButton();
     updateReturnSubmitButton();
     window.stockAppShowLogin(signOutMessage);
     signOutMessage = "";
