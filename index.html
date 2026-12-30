@@ -285,10 +285,11 @@ th { background: #f1f5f9; }
     #inventory .stock-record-table-wrap th:last-child,
     #inventory .stock-record-table-wrap td:last-child { border-right:0; }
     #inventoryHeader th:nth-child(1) { min-width:108px; }
-    #inventoryHeader th:nth-child(2) { min-width:190px; }
-    #inventoryHeader th:nth-child(3) { min-width:125px; }
-    #inventoryHeader th:nth-child(4) { min-width:130px; }
-    #inventoryHeader th:nth-child(5) { min-width:260px; }
+    #inventoryHeader th:nth-child(2) { min-width:130px; }
+    #inventoryHeader th:nth-child(3) { min-width:190px; }
+    #inventoryHeader th:nth-child(4) { min-width:125px; }
+    #inventoryHeader th:nth-child(5) { min-width:125px; }
+    #inventoryHeader th.stock-record-admin-price { min-width:260px; }
     #inventoryHeader th:nth-child(6) { min-width:125px; }
     #inventory .unit-price-editor, #inventory .actions { flex-wrap:nowrap; }
     #inventory .unit-price-editor > *, #inventory .actions > * { flex-shrink:0; }
@@ -298,6 +299,15 @@ th { background: #f1f5f9; }
         font-size:12px;
         color:#64748b;
     }
+}
+
+/* Role-specific Stock Record colors; other tables are not affected. */
+#inventory .stock-record-stock { color:#15803d; font-weight:700; }
+#inventory .stock-record-price { color:#b91c1c; font-weight:700; white-space:nowrap; }
+#inventory .stock-record-admin-price { color:#7e22ce; font-weight:700; }
+#inventory .stock-record-admin-price .unit-price-editor input,
+#inventory .stock-record-admin-price .unit-price-editor input:disabled {
+    color:#7e22ce; -webkit-text-fill-color:#7e22ce; font-weight:700;
 }
 
 /* Wide order tables keep readable columns and scroll inside their own panel. */
@@ -1865,6 +1875,11 @@ let catalogProducts = [];
 let stockCacheTimes = new Map();
 let stockFetchPromises = new Map();
 let inventoryLoadToken = 0;
+let inventoryLiveKey = "";
+let inventoryLiveToken = 0;
+let inventoryLiveTimer = null;
+let inventoryLiveUnsubscribe = null;
+let inventoryLiveFailed = false;
 let orderSearchToken = 0;
 let returnSearchToken = 0;
 let orderSearchTimer = null;
@@ -2237,6 +2252,7 @@ if (previousPageId && previousPageId !== id) resetPageSearch(previousPageId);
     if (button) button.classList.add("active");
 
     if (id === "inventory") renderInventory();
+    else stopInventoryLivePrices();
     if (id === "requirements") updateRequirementClearButton();
     if (id === "management" || id === "customerManagement") renderManagement();
     if (id === "history") {
@@ -2338,6 +2354,52 @@ function setManagementView(view, button) {
 // INVENTORY
 // ======================================
 
+function stopInventoryLivePrices() {
+    inventoryLiveToken++;
+    clearTimeout(inventoryLiveTimer);
+    inventoryLiveTimer = null;
+    if (inventoryLiveUnsubscribe) inventoryLiveUnsubscribe();
+    inventoryLiveUnsubscribe = null;
+    inventoryLiveKey = "";
+    inventoryLiveFailed = false;
+}
+
+function ensureInventoryLivePrices(ids) {
+    if (!window.firebaseData?.listenProductStocks || role === "admin" ||
+        !document.getElementById("inventory")?.classList.contains("active") ||
+        !signedInIdentity.uid || !ids.length) {
+        stopInventoryLivePrices();
+        return false;
+    }
+    const key = JSON.stringify([signedInIdentity.uid, ids]);
+    if (key === inventoryLiveKey) return !inventoryLiveFailed;
+    stopInventoryLivePrices();
+    inventoryLiveKey = key;
+    const token = inventoryLiveToken;
+    // Debounce rapid searches; only one listener for the visible page (30 products).
+    inventoryLiveTimer = setTimeout(() => {
+        inventoryLiveTimer = null;
+        if (token !== inventoryLiveToken) return;
+        const onError = error => {
+            if (token !== inventoryLiveToken) return;
+            console.warn("Live Stock Record refresh unavailable:", error);
+            inventoryLiveFailed = true;
+            if (inventoryLiveUnsubscribe) inventoryLiveUnsubscribe();
+            inventoryLiveUnsubscribe = null;
+            // Same read-only query via the existing fetch path if listening fails.
+            renderInventory(true);
+        };
+        try {
+            inventoryLiveUnsubscribe = window.firebaseData.listenProductStocks(ids, rows => {
+                if (token !== inventoryLiveToken || inventoryLiveFailed) return;
+                updateCachedStock(rows);
+                renderInventory(false);
+            }, onError);
+        } catch (error) { onError(error); }
+    }, 250);
+    return true;
+}
+
 async function renderInventory(forceStockRefresh = false) {
 
     let query = document.getElementById("inventorySearch")
@@ -2359,12 +2421,11 @@ async function renderInventory(forceStockRefresh = false) {
 
     let header = `
         <th>Product ID</th>
-        <th>Product Name</th>
-        <th>Current Stock</th>
         <th>Category</th>
+        <th>Product Name</th>
+        <th class="stock-record-stock">Current Stock</th>
+        <th class="${role === "admin" ? "stock-record-admin-price" : "stock-record-price"}">Price</th>
     `;
-
-    if (role === "admin") header += "<th>Unit Price</th>";
 
     if (role === "admin") {
         header += "<th>IN / OUT</th>";
@@ -2384,12 +2445,12 @@ async function renderInventory(forceStockRefresh = false) {
 
         <tr>
             <td>${escapeHTML(p.id)}</td>
-            <td class="important-product-name">${escapeHTML(p.name)}</td>
-            <td class="important-stock-value">${p.stockReady ? p.stock : "Loading…"}</td>
             <td>${escapeHTML(p.category)}</td>
+            <td class="important-product-name">${escapeHTML(p.name)}</td>
+            <td class="important-stock-value stock-record-stock">${p.stockReady ? p.stock : "Loading…"}</td>
 
             ${role === "admin" ? `
-            <td>
+            <td class="stock-record-admin-price">
                 <div class="unit-price-editor">
                     <input id="unitPrice-${escapeAttr(p.id)}" type="number" min="0" step="0.01" inputmode="decimal"
                            value="${p.unitPrice == null ? "" : escapeAttr(p.unitPrice)}"
@@ -2399,7 +2460,7 @@ async function renderInventory(forceStockRefresh = false) {
                     <button id="editUnitPrice-${escapeAttr(p.id)}" class="blue" type="button" onclick="editProductUnitPrice('${escapeAttr(p.id)}')" ${priceSaved ? "" : "disabled"}>Edit</button>
                 </div>
             </td>
-            ` : ""}
+            ` : `<td class="stock-record-price">${!p.stockReady ? "Loading…" : p.unitPrice == null || !Number.isFinite(Number(p.unitPrice)) || Number(p.unitPrice) < 0 ? "—" : escapeHTML(formatCurrencyAmount(p.unitPrice))}</td>`}
 
             ${role === "admin" ? `
 
@@ -2424,7 +2485,7 @@ async function renderInventory(forceStockRefresh = false) {
         </tr>
 
         `;
-        }).join("") || `<tr><td colspan="${role === "admin" ? 6 : 4}">No products found.</td></tr>`;
+        }).join("") || `<tr><td colspan="${role === "admin" ? 6 : 5}">No products found.</td></tr>`;
 
     const showingFrom = filtered.length ? startIndex + 1 : 0;
     const showingTo = Math.min(startIndex + INVENTORY_ITEMS_PER_PAGE, filtered.length);
@@ -2433,9 +2494,13 @@ async function renderInventory(forceStockRefresh = false) {
     document.getElementById("inventoryPreviousPage").disabled = inventoryPage <= 1;
     document.getElementById("inventoryNextPage").disabled = inventoryPage >= totalPages;
 
-    if (!window.productDataReady || !visibleProducts.length) return;
-    const now = Date.now();
+    if (!window.productDataReady || !visibleProducts.length) {
+        stopInventoryLivePrices();
+        return;
+    }
     const visibleIds = visibleProducts.map(product => String(product.id));
+    if (ensureInventoryLivePrices(visibleIds)) return;
+    const now = Date.now();
     const stockNeedsRefresh = forceStockRefresh || visibleIds.some(id =>
         !stockCacheTimes.has(id) || now - stockCacheTimes.get(id) > 60000
     );
@@ -5638,6 +5703,7 @@ window.stockAppSetRole = async function(assignedRole, email, profileData = {}, u
 };
 
 window.stockAppShowLogin = function(message = "") {
+    stopInventoryLivePrices();
     return window.stockSplashMinimum.then(() => {
     document.getElementById("stockApp").style.display = "none";
     document.getElementById("loadingScreen").style.display = "none";
@@ -6309,6 +6375,15 @@ window.firebaseData = {
     transaction.set(productRef, product);
     return {...product,stockReady:true};
   }),
+  listenProductStocks: (ids, callback, onError) => {
+    const requested = [...new Set(ids.map(id => String(id)))];
+    if (!requested.length || requested.length > 30) throw new Error("Invalid visible page.");
+    const stockQuery = query(collection(db, "products"), where(documentId(), "in", requested));
+    return onSnapshot(stockQuery, snapshot => {
+      const found = new Map(snapshot.docs.map(item => [item.id, {...item.data(), id:item.id, stockReady:true}]));
+      callback(requested.map(id => found.get(id) || {id, stock:0, stockReady:true}));
+    }, onError);
+  },
   getProductStocks: async ids => {
     const requested = [...new Set(ids.map(id => String(id)))];
     const rows = [];
@@ -6903,6 +6978,7 @@ window.firebaseData = {
 };
 
 function clearListeners() {
+  stopInventoryLivePrices();
   unsubscribeData.forEach(stop => stop());
   unsubscribeData = [];
   stopHistoryListeners();
