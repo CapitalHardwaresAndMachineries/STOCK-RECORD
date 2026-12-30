@@ -259,6 +259,47 @@ th { background: #f1f5f9; }
     -webkit-overflow-scrolling: touch;
 }
 
+/* Stock Record on phones: one complete row per product, with its own horizontal scroll. */
+.stock-record-scroll-hint { display:none; }
+@media (max-width:700px), (max-width:1000px) and (pointer:coarse) {
+    #inventory { min-width:0; max-width:100%; }
+    #inventory .stock-record-table-wrap {
+        max-width:100%;
+        overflow-x:auto;
+        -webkit-overflow-scrolling:touch;
+    }
+    #inventory .stock-record-table-wrap > table {
+        width:max-content;
+        min-width:100%;
+        table-layout:auto;
+    }
+    #inventory .stock-record-table-wrap th,
+    #inventory .stock-record-table-wrap td {
+        white-space:nowrap;
+        overflow-wrap:normal;
+        word-break:normal;
+        vertical-align:middle;
+        border-right:1px solid #e5e7eb;
+        padding:10px 12px;
+    }
+    #inventory .stock-record-table-wrap th:last-child,
+    #inventory .stock-record-table-wrap td:last-child { border-right:0; }
+    #inventoryHeader th:nth-child(1) { min-width:108px; }
+    #inventoryHeader th:nth-child(2) { min-width:190px; }
+    #inventoryHeader th:nth-child(3) { min-width:125px; }
+    #inventoryHeader th:nth-child(4) { min-width:130px; }
+    #inventoryHeader th:nth-child(5) { min-width:260px; }
+    #inventoryHeader th:nth-child(6) { min-width:125px; }
+    #inventory .unit-price-editor, #inventory .actions { flex-wrap:nowrap; }
+    #inventory .unit-price-editor > *, #inventory .actions > * { flex-shrink:0; }
+    #inventory .stock-record-scroll-hint {
+        display:block;
+        margin:0 0 6px;
+        font-size:12px;
+        color:#64748b;
+    }
+}
+
 /* Wide order tables keep readable columns and scroll inside their own panel. */
 #management .table-wrap[data-category-key] > table,
 #customerManagement .table-wrap[data-category-key] > table {
@@ -1403,7 +1444,8 @@ td.management-current-stock { font-weight:400; }
 
 </div>
 
-<div class="table-wrap">
+<div class="stock-record-scroll-hint">Swipe left or right to see all columns.</div>
+<div class="table-wrap stock-record-table-wrap" tabindex="0" role="region" aria-label="Stock Record table, scroll horizontally to see all columns">
 
 <table>
 
@@ -1486,12 +1528,14 @@ td.management-current-stock { font-weight:400; }
     <div id="customerField"
          style="display:none;margin-top:15px">
 
-        <label>Customer Name</label>
+        <label for="customerName">Order From</label>
 
-        <input id="customerName"
-               class="full-width"
-               placeholder="Enter buyer name"
-               oninput="updateOrderSubmitButton();saveUserOrderDraft()">
+        <select id="customerName" class="full-width" required
+                onchange="updateOrderSubmitButton();saveUserOrderDraft()">
+            <option value="">Select Order From</option>
+            <option value="GODOWN">GODOWN</option>
+            <option value="SHOP">SHOP</option>
+        </select>
 
 
     </div>
@@ -2038,7 +2082,8 @@ function restoreUserOrderDraft() {
                 document.getElementById("billingCustomerContact").value = String(draft.customerContact || "");
             } else {
                 if (["Shop Order","Customer Order"].includes(draft.orderType)) document.getElementById("orderType").value = draft.orderType;
-                document.getElementById("customerName").value = String(draft.customerName || "");
+                const savedOrderFrom = String(draft.customerName || "").trim().toUpperCase();
+                document.getElementById("customerName").value = isValidOrderFrom(savedOrderFrom) ? savedOrderFrom : "";
                 if (canAccessBilling()) {
                     document.getElementById("billingCustomerName").value = String(draft.billingCustomerName || "");
                     document.getElementById("billingCustomerAddress").value = String(draft.billingCustomerAddress || "");
@@ -2910,6 +2955,10 @@ async function downloadCurrentStock() {
 // ORDER PAGE
 // ======================================
 
+function isValidOrderFrom(value) {
+    return value === "GODOWN" || value === "SHOP";
+}
+
 function toggleCustomer() {
 
     let type = document.getElementById("orderType").value;
@@ -2988,8 +3037,11 @@ function isProductLockedForManagement(productId, requestKind = "order", requestT
             : null;
         if (!matchingItem) return false;
 
-        // Keep the existing return lock behavior across all request types.
-        if (requestKind === "return" || order.kind === "return") return true;
+        // Return and order workflows are independent. Keep duplicate return
+        // protection within the Return page (both return types).
+        const existingIsReturn = order.kind === "return" || ["Shop Return", "Customer Return"].includes(order.type);
+        if (requestKind === "return") return existingIsReturn;
+        if (existingIsReturn) return false;
 
         const existingType = order.type === "Customer Order" ? "Customer Order" : "Shop Order";
         if (existingType !== requestType) return false;
@@ -3024,9 +3076,9 @@ window.stockAppFormatRequestId = formatRequestId;
 window.stockAppGetOrderSequenceDate = () => activeOrderSequenceDate || formatOrderCycleDate();
 
 
-function isProductAlreadyInEitherCart(productId) {
-    return cart.some(item => item.id === productId) ||
-        returnCart.some(item => item.id === productId);
+function isProductAlreadyInCart(productId, requestKind = "order") {
+    const targetCart = requestKind === "return" ? returnCart : cart;
+    return targetCart.some(item => String(item.id) === String(productId));
 }
 
 function updateProductSearchPagination(prefix, total, currentPage) {
@@ -3073,7 +3125,7 @@ function searchProducts() {
         const stockProduct = products.find(item => item.id === product.id);
         const liveProduct = stockProduct || {...product, stock:0, stockReady:false};
         const cartItem = cart.find(item => item.id === product.id);
-        const locked = isProductLockedForManagement(product.id, "order", selectedOrderType) || isProductAlreadyInEitherCart(product.id);
+        const locked = isProductLockedForManagement(product.id, "order", selectedOrderType) || isProductAlreadyInCart(product.id);
         const waitingForOrders = !window.ordersDataReady;
         const quantityValue = orderQuantityDrafts.has(product.id) ? orderQuantityDrafts.get(product.id) : (cartItem?.qty ?? "");
         return `
@@ -3125,7 +3177,7 @@ async function addToCart(id) {
 
     if (!p || !p.stockReady) return;
 
-    if (isProductLockedForManagement(id, "order", document.getElementById("orderType").value) || isProductAlreadyInEitherCart(id)) return;
+    if (isProductLockedForManagement(id, "order", document.getElementById("orderType").value) || isProductAlreadyInCart(id)) return;
 
     let quantityInput = document.getElementById("orderQty-" + id);
     let qty = Number(quantityInput ? quantityInput.value : (orderQuantityDrafts.get(id) || 1));
@@ -3205,7 +3257,7 @@ function updateOrderSubmitButton() {
     button.classList.toggle("green", submitted);
     button.classList.toggle("yellow", !submitted);
     button.textContent = submitted ? (customerOrder ? "Confirmed ✓" : "Submitted ✓") : (customerOrder ? "Confirm Order" : "Submit Order");
-    button.disabled = !window.ordersDataReady || submitted || orderSubmissionInProgress || cart.length === 0 || cart.some(item => !item.stockReady) || !orderSequenceReady || (customerOrder && !document.getElementById("customerName")?.value.trim());
+    button.disabled = !window.ordersDataReady || submitted || orderSubmissionInProgress || cart.length === 0 || cart.some(item => !item.stockReady) || !orderSequenceReady || (customerOrder && !isValidOrderFrom(document.getElementById("customerName")?.value));
 }
 
 function updateQty(i, value) {
@@ -3522,7 +3574,7 @@ function searchReturnProducts() {
     document.getElementById("returnSearchResults").innerHTML = results.map(product => {
         const stockProduct = products.find(item => item.id === product.id);
         const liveProduct = stockProduct || {...product, stock:0, stockReady:false};
-        const locked = isProductLockedForManagement(product.id, "return") || isProductAlreadyInEitherCart(product.id);
+        const locked = isProductLockedForManagement(product.id, "return") || isProductAlreadyInCart(product.id, "return");
         const waitingForOrders = !window.ordersDataReady;
         const quantityValue = returnQuantityDrafts.has(product.id) ? returnQuantityDrafts.get(product.id) : (returnCart.find(item => item.id === product.id)?.qty ?? "");
         return `
@@ -3567,7 +3619,7 @@ async function addToReturnCart(id) {
         return;
     }
     const product = products.find(item => item.id === id);
-    if (isProductLockedForManagement(id, "return") || isProductAlreadyInEitherCart(id)) return;
+    if (isProductLockedForManagement(id, "return") || isProductAlreadyInCart(id, "return")) return;
     const quantityInput = document.getElementById("returnQty-" + id);
     const quantity = Number(quantityInput ? quantityInput.value : (returnQuantityDrafts.get(id) || 1));
     if (!product || !Number.isInteger(quantity) || quantity < 1) {
@@ -3674,7 +3726,7 @@ async function submitReturn() {
         isProductLockedForManagement(item.id, "return")
     );
     if (lockedReturnItems.length) {
-        alert(`These item(s) already have an active order or return: ${lockedReturnItems.map(item => item.name).join(", ")}.`);
+        alert(`These item(s) already have an active return: ${lockedReturnItems.map(item => item.name).join(", ")}.`);
         searchReturnProducts();
         return;
     }
@@ -3750,11 +3802,10 @@ async function submitOrder() {
 
     let type = document.getElementById("orderType").value;
 
-    let customer = document.getElementById("customerName")
-        .value.trim();
+    const customer = type === "Customer Order" ? document.getElementById("customerName").value : "";
 
-    if (type === "Customer Order" && !customer) {
-        alert("Enter customer name.");
+    if (type === "Customer Order" && !isValidOrderFrom(customer)) {
+        alert("Select Order From: GODOWN or SHOP.");
         return;
     }
     const lockedOrderItems = cart.filter(item =>
@@ -4245,7 +4296,7 @@ function renderManagementList(containerId, pageMode, panelId) {
             return `<tr>
                 <td>${escapeHTML(order.id)}</td>
                 <td><span class="badge ${isReturn?"badge-return":"badge-order"}">${escapeHTML(order.type)}</span>${order.orderSource==="billing"?'<div class="small" style="margin-top:5px;color:#475569">Billing</div>':""}</td>
-                <td>${escapeHTML(submitterLabel(order))} · ${escapeHTML(formatDateTime12h(order.createdAtValue||order.date))}${order.customer?`<br>${escapeHTML(order.customer)}`:""}</td>
+                <td>${escapeHTML(submitterLabel(order))} · ${escapeHTML(formatDateTime12h(order.createdAtValue||order.date))}${order.customer?`<br>${order.type==="Customer Order"&&order.orderSource!=="billing"&&isValidOrderFrom(order.customer)?"Order From: ":""}${escapeHTML(order.customer)}`:""}</td>
                 <td>${escapeHTML(item.id)}</td><td class="important-product-name">${escapeHTML(item.name)}</td>
                 <td class="management-requested-qty">${canEditQuantities&&!completed?`<input class="management-qty-input" type="number" min="1" step="1" value="${Number(item.qty)||1}" aria-label="Quantity for ${escapeAttr(item.name)} in order ${escapeAttr(order.id)}" onchange="updateOrderQuantity('${escapeAttr(orderRecordKey(order))}','${escapeAttr(item.id)}',this.value)">`:item.qty}</td>
                 <td>${item.note?escapeHTML(item.note):"—"}</td>
@@ -5086,7 +5137,7 @@ function renderOrderHistory() {
                         <th>Category</th>
                         <th>Quantity</th>
                         <th>Order Type</th>
-                        <th>Customer</th>
+                        <th>Customer / Order From</th>
                         <th>Status</th>
                     </tr>
                 </thead>
@@ -5323,7 +5374,7 @@ async function downloadOrderHistoryExcel() {
         "Category",
         "Quantity",
         "Order Type",
-        "Customer",
+        "Customer / Order From",
         "Status"
     ];
 
