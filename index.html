@@ -1628,9 +1628,9 @@ td.management-current-stock { font-weight:400; }
         vertical-align:middle;
     }
     /* Equal column positions in every category, including long names and notes. */
-    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(1) { width:9%; }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(1) { width:138px; }
     #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(2) { width:6%; }
-    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(3) { width:13%; }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(3) { width:250px; }
     #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(4) { width:5%; }
     #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(5) { width:calc(32% - 60px); }
     #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(6) { width:7%; }
@@ -1642,6 +1642,7 @@ td.management-current-stock { font-weight:400; }
     #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] :is(th,td):is(:nth-child(4),:nth-child(6),:nth-child(8),:nth-child(9),:nth-child(10)) {
         text-align:center;
     }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] .management-submitted-date { display:inline-block; white-space:nowrap; }
     #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] .badge { display:inline-block; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
     #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] .management-qty-input {
         width:82px;
@@ -1701,6 +1702,20 @@ td.management-current-stock { font-weight:400; }
         overflow-wrap:anywhere;
     }
     #stockApp main #staffhistory > .history-pagination { width:100%; max-width:100%; }
+}
+
+
+@media screen and (min-width:1001px) and (max-width:1440px) and (hover:hover) and (pointer:fine) {
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(1) { width:124px; }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(3) { width:235px; }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(5),
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] > table[data-stock-action="yes"] th:nth-child(5) { width:auto; }
+}
+@media screen and (min-width:1001px) and (max-width:1200px) and (hover:hover) and (pointer:fine) {
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(1) { width:116px; }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(3) { width:178px; }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(9) { width:106px; }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(10) { width:100px; }
 }
 
 </style>
@@ -4938,7 +4953,7 @@ function renderManagementList(containerId, pageMode, panelId) {
             return `<tr data-render-key="${escapeHTML(JSON.stringify([orderRecordKey(order),item.id]))}">
                 <td>${escapeHTML(order.id)}</td>
                 <td><span class="badge ${isReturn?"badge-return":"badge-order"}">${escapeHTML(order.type)}</span>${order.orderSource==="billing"?'<div class="small" style="margin-top:5px;color:#475569">Billing</div>':""}</td>
-                <td>${escapeHTML(submitterLabel(order))} · ${escapeHTML(formatDateTime12h(order.createdAtValue||order.date))}${order.customer?`<br>${order.type==="Customer Order"&&order.orderSource!=="billing"&&isValidOrderFrom(order.customer)?"Order From: ":""}${escapeHTML(order.customer)}`:""}</td>
+                <td>${escapeHTML(submitterLabel(order))} · <span class="management-submitted-date">${escapeHTML(formatDateTime12h(order.createdAtValue||order.date))}</span>${order.customer?`<br>${order.type==="Customer Order"&&order.orderSource!=="billing"&&isValidOrderFrom(order.customer)?"Order From: ":""}${escapeHTML(order.customer)}`:""}</td>
                 <td>${escapeHTML(item.id)}</td><td class="important-product-name">${escapeHTML(item.name)}</td>
                 <td class="management-requested-qty">${canEditQuantities&&!completed?`<input class="management-qty-input" type="number" min="1" step="1" value="${Number(item.qty)||1}" aria-label="Quantity for ${escapeAttr(item.name)} in order ${escapeAttr(order.id)}" onchange="updateOrderQuantity('${escapeAttr(orderRecordKey(order))}','${escapeAttr(item.id)}',this.value)">`:item.qty}</td>
                 <td>${item.note?escapeHTML(item.note):"—"}</td>
