@@ -1232,6 +1232,233 @@ td.management-current-stock { font-weight:400; }
     .cash-memo-page { width:210mm !important; height:var(--memo-page-height,228.6mm) !important; min-height:var(--memo-page-height,228.6mm) !important; margin:0 !important; padding:7mm 10mm 12mm !important; box-shadow:none !important; page-break-after:always; break-after:page; overflow:hidden !important; }
     .cash-memo-page:last-child { page-break-after:auto; break-after:auto; }
 }
+
+/* CAP. Stock: high-contrast light workspace. Screen only; memo artwork/print are untouched. */
+@media screen {
+    #stockApp {
+        --workspace-bg:#eef2f6;
+        --surface:#ffffff;
+        --stripe:#f3f6fa;
+        --header-bg:#e2e9f2;
+        --ink:#172333;
+        --muted:#42546a;
+        --line:#b8c5d3;
+        --nav:#172554;
+        --nav-active:#294b86;
+        --blue:#1747a6;
+        --green:#14643a;
+        --red:#a61b20;
+        --purple:#6b21a8;
+        background:var(--workspace-bg);
+        color:var(--ink);
+        font-size:15px;
+        line-height:1.45;
+    }
+
+    #stockApp > header {
+        background:var(--nav);
+        border-bottom:1px solid #426092;
+        color:#fff;
+    }
+    #stockApp > header #userIdentity { color:#f0f5ff; }
+    #stockApp > header button {
+        background:#294b86;
+        border:1px solid #91a9d3;
+        font-weight:700;
+    }
+    #stockApp .sidebar { background:var(--nav); }
+    #stockApp .sidebar button {
+        border:1px solid transparent;
+        color:#f5f8ff;
+        font-weight:600;
+    }
+    #stockApp .sidebar button:hover,
+    #stockApp .sidebar button.active {
+        background:var(--nav-active);
+        border-color:#7798d0;
+        opacity:1;
+    }
+    #stockApp .sidebar button.active { box-shadow:inset 3px 0 0 #bcd3ff; }
+    #stockApp main { background:var(--workspace-bg); min-width:0; }
+    #stockApp main h2, #stockApp main h3 { color:#172554; font-weight:700; }
+    #stockApp main .page > h2 { margin:0 0 16px; }
+    #stockApp main .card,
+    #stockApp main .stat,
+    #stockApp main .category-box {
+        background:var(--surface);
+        border:1px solid #c7d1df;
+        border-radius:9px;
+        box-shadow:0 1px 3px #1725540d;
+    }
+    #stockApp main .stat { border-top:3px solid #31558f; }
+    #stockApp main .stat .small { font-weight:600; }
+    #stockApp main .stat h2 { font-variant-numeric:tabular-nums; }
+    #stockApp main #totalStock { color:var(--green); }
+    #stockApp main #pendingShopOrders,
+    #stockApp main #pendingCustomerOrders,
+    #stockApp main #pendingReturnItems { color:#92400e; }
+    #stockApp main .small,
+    #stockApp main .empty,
+    #stockApp main .page-info,
+    #stockApp main .history-page-info,
+    #stockApp main .stock-record-scroll-hint { color:var(--muted); }
+    #stockApp main label { font-weight:600; color:var(--ink); }
+
+    /* Grid lines and alternating rows across all application data tables. */
+    #stockApp main .table-wrap {
+        background:var(--surface);
+        border:1px solid var(--line);
+        border-radius:7px;
+        max-width:100%;
+    }
+    #stockApp main .table-wrap:focus-visible {
+        outline:2px solid #1d4ed8;
+        outline-offset:2px;
+    }
+    #stockApp main table { font-variant-numeric:tabular-nums; }
+    #stockApp main table th,
+    #stockApp main table td {
+        border-right:1px solid var(--line);
+        border-bottom:1px solid var(--line);
+        padding:10px 12px;
+        vertical-align:middle;
+    }
+    #stockApp main table th:last-child,
+    #stockApp main table td:last-child { border-right:0; }
+    #stockApp main table tbody tr:last-child td { border-bottom:0; }
+    #stockApp main table thead th {
+        background:var(--header-bg);
+        color:#172554;
+        font-weight:700;
+    }
+    #stockApp main table tbody tr:nth-child(odd) { background:var(--surface); }
+    #stockApp main table tbody tr:nth-child(even) { background:var(--stripe); }
+    #stockApp main table tbody tr:focus-within { background:#e8f0ff; }
+    #stockApp main .important-product-name { color:#111827; font-weight:700; }
+    #stockApp main .important-stock-value,
+    #stockApp main table th.stock-record-stock,
+    #stockApp main table td.stock-record-stock { color:var(--green); font-weight:700; }
+    #stockApp main table th.stock-record-price,
+    #stockApp main table td.stock-record-price { color:var(--red); font-weight:700; }
+    #stockApp main table th.stock-record-admin-price,
+    #stockApp main table td.stock-record-admin-price,
+    #stockApp main .stock-record-admin-price .unit-price-editor input,
+    #stockApp main .stock-record-admin-price .unit-price-editor input:disabled {
+        color:var(--purple);
+        -webkit-text-fill-color:var(--purple);
+        font-weight:700;
+    }
+    #stockApp main table th.management-requested-qty,
+    #stockApp main table td.management-requested-qty { color:var(--blue); font-weight:700; }
+    /* Management stock stays secondary to the quantity being picked. */
+    #stockApp main table th.management-current-stock,
+    #stockApp main table td.management-current-stock { color:var(--green); }
+    #stockApp main table td.management-current-stock { font-weight:400; }
+
+    /* Forms, buttons and clear keyboard focus; preserve semantic status colors. */
+    #stockApp main input,
+    #stockApp main textarea,
+    #stockApp main select {
+        color:var(--ink);
+        background:#fff;
+        border-color:#91a2b6;
+    }
+    #stockApp main input::placeholder,
+    #stockApp main textarea::placeholder { color:#536276; opacity:1; }
+    #stockApp main input:disabled,
+    #stockApp main textarea:disabled,
+    #stockApp main select:disabled { background:#e9eef4; color:#475569; opacity:1; }
+    #stockApp main input.management-qty-input {
+        background:#e9f1ff;
+        border-color:#6b94d8;
+        color:var(--blue);
+        font-weight:700;
+    }
+    #stockApp main button {
+        background:#1d4ed8;
+        color:#fff;
+        font-weight:600;
+    }
+    #stockApp main button.green,
+    #stockApp main button.admin-approve.is-approved,
+    #stockApp main button.add-to-cart-button:disabled.added-locked { background:#14643a; color:#fff; }
+    #stockApp main button.red,
+    #stockApp main button.admin-approve:not(.is-approved) { background:#b42329; color:#fff; }
+    #stockApp main button.yellow { background:#f2bf43; color:#172333; }
+    #stockApp main button.orange { background:#9a4510; color:#fff; }
+    #stockApp main button.search-clear-button { background:#dbe4ef; color:#334155; }
+    #stockApp main button.management-view-button { background:#dbe4ef; color:#172554; }
+    #stockApp main button.management-view-button.active { background:#1d4ed8; color:#fff; }
+    #stockApp main button:disabled:not(.added-locked):not(.is-approved):not(.red):not(.admin-approve):not(.green) {
+        opacity:1;
+        background:#dce3eb;
+        color:#475569;
+        border:1px solid #b8c5d3;
+    }
+    #stockApp main button.green:disabled:not(.added-locked) { opacity:1; background:#dce3eb; color:#475569; border:1px solid #b8c5d3; }
+    #stockApp main .unit-price-editor button.green:disabled,
+    #stockApp main button.admin-approve.is-approved:disabled { opacity:1; background:#14643a; color:#fff; border:0; }
+    #stockApp main button.admin-approve:disabled:not(.is-approved),
+    #stockApp main button.red:disabled {
+        background:#f3d5d7;
+        color:#7f1d1d;
+        border:1px solid #cc9498;
+    }
+    #stockApp main select.decision-select.status-pending { color:#78350f; background:#fef3c7; border-color:#c18b27; }
+    #stockApp main select.decision-select.status-approved { color:#14532d; background:#dcfce7; border-color:#43865b; }
+    #stockApp main select.decision-select.status-denied { color:#991b1b; background:#fee2e2; border-color:#b86165; }
+    #stockApp main select.decision-select.status-completed { color:#14532d; background:#dcfce7; border-color:#43865b; }
+    #stockApp main button:focus-visible,
+    #stockApp main input:focus-visible,
+    #stockApp main select:focus-visible,
+    #stockApp main textarea:focus-visible { outline:2px solid #1d4ed8; outline-offset:2px; }
+    #stockApp .sidebar button:focus-visible { outline:2px solid #c7dbff; outline-offset:-3px; }
+    #stockApp main .badge { font-weight:600; }
+    #stockApp main .product-result,
+    #stockApp main .cart-row,
+    #stockApp main .quantity-change-request { border-color:var(--line); }
+    #stockApp main .product-result-main strong,
+    #stockApp main .cart-row-main strong { color:#111827; font-weight:700; }
+    #stockApp main .customer-order-rate { color:var(--green); }
+
+    /* The staff history is a grid, not a native table; give it the same treatment. */
+    #stockApp main .staff-history-list {
+        background:#fff;
+        border:1px solid var(--line);
+        border-radius:7px;
+    }
+    #stockApp main .staff-history-row {
+        min-width:1550px;
+        align-items:stretch;
+        gap:0;
+        padding:0;
+        font-size:14px;
+        border-bottom:1px solid var(--line);
+    }
+    #stockApp main .staff-history-row:nth-child(even) { background:var(--surface); }
+    #stockApp main .staff-history-row:nth-child(odd):not(.staff-history-header) { background:var(--stripe); }
+    #stockApp main .staff-history-row.staff-history-header { background:var(--header-bg); color:#172554; border-radius:0; }
+    #stockApp main .staff-history-row > span { padding:10px; border-right:1px solid var(--line); }
+    #stockApp main .staff-history-row > span:last-child { border-right:0; }
+    #stockApp main .staff-history-row:last-child { border-bottom:0; }
+    #stockApp main .staff-history-order-cell small { font-size:12px; color:var(--muted); }
+}
+@media screen and (hover:hover) {
+    #stockApp main table tbody tr:hover { background:#e8f0ff; }
+}
+@media screen and (max-width:700px), screen and (max-width:1000px) and (pointer:coarse) {
+    #stockApp main { font-size:16px; }
+    #stockApp main .small,
+    #stockApp main .page-info,
+    #stockApp main .history-page-info,
+    #stockApp main .stock-record-scroll-hint { font-size:13px; }
+    #stockApp main table { font-size:15px; }
+    #stockApp main .staff-history-row { font-size:15px; }
+    #stockApp main button:not(.search-clear-button) { min-height:38px; }
+    #stockApp main input, #stockApp main select, #stockApp main textarea { font-size:16px; }
+    #stockApp .sidebar button { font-size:14px; }
+}
+
 </style>
 </head>
 
