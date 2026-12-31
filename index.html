@@ -1530,6 +1530,75 @@ td.management-current-stock { font-weight:400; }
     from { opacity:.82; }
     to { opacity:1; }
 }
+
+/* Desktop order cards end at their last column. Keep equal column positions
+   between categories, and preserve scrolling when the available window is narrower. */
+@media screen and (min-width:1001px) {
+    #stockApp main :is(#management,#customerManagement) .category-box,
+    #stockApp main #history > .card {
+        width:fit-content;
+        max-width:100%;
+        min-width:0;
+    }
+    #stockApp main :is(#management,#customerManagement) .category-box .table-wrap,
+    #stockApp main #activityList .table-wrap,
+    #stockApp main #staffhistory .staff-history-list {
+        width:fit-content;
+        max-width:100%;
+        overflow-x:auto;
+    }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] > table {
+        width:1197px;
+        min-width:1197px;
+        table-layout:fixed;
+    }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] > table[data-stock-action="yes"] {
+        width:1341px;
+        min-width:1341px;
+    }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(1) { width:138px; }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(2) { width:112px; }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(3) { width:228px; }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(4) { width:84px; }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(5) { width:175px; }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(6) { width:110px; }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(7) { width:105px; }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(8) { width:105px; }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(9) { width:140px; }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(10) { width:144px; }
+    /* Long product names, notes, and staff names can wrap inside their own cells. */
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] td:nth-child(3),
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] td:nth-child(5),
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] td:nth-child(7) {
+        white-space:normal;
+        overflow-wrap:anywhere;
+    }
+
+    #stockApp main #activityList .table-wrap > table {
+        width:1344px;
+        min-width:1344px;
+        table-layout:fixed;
+    }
+    #stockApp main #activityList th:nth-child(1) { width:145px; }
+    #stockApp main #activityList th:nth-child(2) { width:138px; }
+    #stockApp main #activityList th:nth-child(3) { width:135px; }
+    #stockApp main #activityList th:nth-child(4) { width:130px; }
+    #stockApp main #activityList th:nth-child(5) { width:82px; }
+    #stockApp main #activityList th:nth-child(6) { width:170px; }
+    #stockApp main #activityList th:nth-child(7) { width:120px; }
+    #stockApp main #activityList th:nth-child(8) { width:75px; }
+    #stockApp main #activityList th:nth-child(9) { width:104px; }
+    #stockApp main #activityList th:nth-child(10) { width:155px; }
+    #stockApp main #activityList th:nth-child(11) { width:90px; }
+    #stockApp main #activityList th,
+    #stockApp main #activityList td {
+        white-space:normal;
+        overflow-wrap:anywhere;
+    }
+    #stockApp main #staffhistory .staff-history-row { width:1320px; min-width:1320px; }
+    #stockApp main #staffhistory > .history-pagination { width:1320px; max-width:100%; }
+}
+
 </style>
 </head>
 
@@ -4779,7 +4848,7 @@ function renderManagementList(containerId, pageMode, panelId) {
             </tr>`;
         }).join("");
         return `<div class="category-box" data-render-key="${escapeHTML(categoryGroup.key)}"><h3>Category: ${escapeHTML(categoryGroup.label)}</h3>
-            <div class="table-wrap" data-category-key="${escapeAttr(categoryGroup.key)}"><table>
+            <div class="table-wrap" data-category-key="${escapeAttr(categoryGroup.key)}"><table data-stock-action="${role === "admin" ? "yes" : "no"}">
                 <thead><tr><th>Order ID</th><th>Type</th><th>Submitted By / Date</th><th>Product ID</th><th>Product</th><th class="management-requested-qty">Requested Qty</th><th>Item Note</th><th class="management-current-stock">Current Stock</th><th>Decision</th>${role==="admin"?"<th>Stock Action</th>":""}</tr></thead>
                 <tbody>${rows}</tbody></table></div></div>`;
     }).join(""));
