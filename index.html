@@ -1727,7 +1727,7 @@ td.management-current-stock { font-weight:400; }
         <input class="search"
                id="inventorySearch"
                placeholder="Search Product ID, Name or Category..."
-               oninput="inventoryPage=1;renderInventory();updateSearchClearButton('inventorySearch')">
+               oninput="inventoryPage=1;renderInventory(false,true);updateSearchClearButton('inventorySearch')">
         <button class="search-clear-button" type="button" hidden
                 aria-label="Clear inventory search" onclick="clearSearchInput('inventorySearch')">×</button>
     </div>
@@ -2091,6 +2091,13 @@ td.management-current-stock { font-weight:400; }
     <div id="staffOrderHistoryList" class="staff-history-list">
         No recent orders.
     </div>
+    <div class="history-pagination" aria-label="Staff order history pages">
+        <button id="staffHistoryPrevious" type="button" onclick="changeStaffHistoryPage(-1)" disabled>Previous</button>
+        <span id="staffHistoryPageInfo" class="history-page-info" aria-live="polite">Recent history</span>
+        <button id="staffHistoryNext" type="button" onclick="changeStaffHistoryPage(1)" disabled>Next</button>
+        <button id="staffHistoryRefresh" type="button" onclick="refreshStaffHistory()">Refresh</button>
+        <button id="staffHistoryFull" type="button" onclick="loadFullStaffHistory()">Full / legacy history</button>
+    </div>
 
 </section>
 
@@ -2196,12 +2203,98 @@ let billingSearchToken = 0;
 let billingSearchTimer = null;
 let returnSearchPage = 1;
 
+// Stable keys preserve DOM nodes, horizontal scrolling, and active quantity/price edits.
+function reconcileView(container, markup) {
+    if (!container) return;
+    const template = document.createElement("template");
+    template.innerHTML = markup;
+    const key = node => node.nodeType === 1 ? node.getAttribute("data-render-key") : null;
+    const meaningful = parent => [...parent.childNodes].filter(node => node.nodeType !== 3 || node.nodeValue.trim());
+    const sameType = (a,b) => a && a.nodeType === b.nodeType && a.nodeName === b.nodeName;
+    function syncNode(oldNode, newNode) {
+        if (oldNode.nodeType !== 1) {
+            if (oldNode.nodeValue !== newNode.nodeValue) oldNode.nodeValue = newNode.nodeValue;
+            return;
+        }
+        if (oldNode.isEqualNode(newNode)) return;
+        const input = oldNode.tagName === "INPUT" || oldNode.tagName === "TEXTAREA";
+        const select = oldNode.tagName === "SELECT";
+        const oldValue = input ? oldNode.value : null;
+        const oldDefault = input ? oldNode.defaultValue : null;
+        const focusedEdit = input && oldNode === document.activeElement && oldValue !== oldDefault && !newNode.disabled;
+        for (const attr of [...oldNode.attributes]) {
+            if (!newNode.hasAttribute(attr.name)) oldNode.removeAttribute(attr.name);
+        }
+        for (const attr of [...newNode.attributes]) {
+            if (oldNode.getAttribute(attr.name) !== attr.value) oldNode.setAttribute(attr.name, attr.value);
+        }
+        if (oldNode.tagName !== "INPUT") syncChildren(oldNode, newNode);
+        if (input) {
+            if (focusedEdit) oldNode.value = oldValue;
+            else if (newNode.disabled || oldDefault !== newNode.defaultValue) oldNode.value = newNode.value;
+        } else if (select) oldNode.value = newNode.value;
+    }
+    function syncChildren(parent, desired) {
+        // Ignore whitespace-only formatting nodes. Keep meaningful text as-is.
+        const old = meaningful(parent);
+        const keyed = new Map(old.filter(node => key(node) !== null).map(node => [key(node), node]));
+        const used = new Set();
+        let previous = null;
+        for (const next of meaningful(desired)) {
+            const nextKey = key(next);
+            let node = nextKey !== null ? keyed.get(nextKey) : old.find(candidate => !used.has(candidate) && key(candidate) === null && sameType(candidate,next));
+            if (!sameType(node,next) || used.has(node)) node = next.cloneNode(true);
+            else syncNode(node,next);
+            used.add(node);
+            const anchor = previous ? previous.nextSibling : parent.firstChild;
+            // Existing order is retained without moving an active input on routine refreshes.
+            let reference = anchor;
+            while (reference && reference.nodeType === 3 && !reference.nodeValue.trim()) reference = reference.nextSibling;
+            if (node !== reference) parent.insertBefore(node, reference || null);
+            previous = node;
+        }
+        for (const node of old) if (!used.has(node)) node.remove();
+    }
+    syncChildren(container, template.content);
+}
+
+let lookupCatalogRef = null;
+let lookupCatalogRows = [];
+const productSearchCache = new Map();
+function findCatalogMatches(query, category) {
+    if (lookupCatalogRef !== catalogProducts) {
+        lookupCatalogRef = catalogProducts;
+        lookupCatalogRows = catalogProducts.map(product => ({
+            product, fields:[product.id,product.name,product.category].map(v=>String(v||"").toLowerCase())
+        }));
+        productSearchCache.clear();
+    }
+    const key = JSON.stringify([query,category]);
+    if (productSearchCache.has(key)) return productSearchCache.get(key);
+    const results = lookupCatalogRows.filter(row =>
+        (category === "All Categories" || row.product.category === category) &&
+        (!query || row.fields.some(field=>field.includes(query)))
+    ).map(row=>row.product);
+    if (productSearchCache.size >= 60) productSearchCache.delete(productSearchCache.keys().next().value);
+    productSearchCache.set(key,results);
+    return results;
+}
+let stockFetchGeneration = 0;
+let inventoryFetchTimer = null;
+function invalidateStockRequests() {
+    stockFetchGeneration++;
+    stockFetchPromises.clear();
+    clearTimeout(inventoryFetchTimer);
+    inventoryFetchTimer = null;
+}
+
 function updateCachedStock(rows) {
     const receivedAt = Date.now();
     const stockById = new Map(products.map(product => [String(product.id), product]));
+    const catalogById = new Map(catalogProducts.map(product => [String(product.id),product]));
     rows.forEach(row => {
         const id = String(row.id);
-        const catalogItem = catalogProducts.find(item => String(item.id) === id);
+        const catalogItem = catalogById.get(id);
         if (!catalogItem) return;
         stockById.set(id, {
             ...catalogItem,
@@ -2214,7 +2307,7 @@ function updateCachedStock(rows) {
     products = catalogProducts.map(item => stockById.get(String(item.id)) ||
         {...item, stock:0, stockReady:false});
     const refreshDraftItem = item => {
-        const liveProduct = products.find(product => String(product.id) === String(item.id));
+        const liveProduct = stockById.get(String(item.id));
         return liveProduct
             ? {...item, stock:Number(liveProduct.stock || 0), unitPrice:liveProduct.unitPrice ?? null, stockReady:Boolean(liveProduct.stockReady)}
             : item;
@@ -2227,24 +2320,29 @@ function updateCachedStock(rows) {
 }
 
 async function loadStockForIds(ids, force = false) {
-    const uniqueIds = [...new Set(ids.map(id => String(id)))];
+    const uniqueIds = [...new Set(ids.map(id=>String(id)))];
     const now = Date.now();
-    const idsToLoad = uniqueIds.filter(id => force || !stockCacheTimes.has(id) || now - stockCacheTimes.get(id) > 60000);
+    const idsToLoad = uniqueIds.filter(id=>force || !stockCacheTimes.has(id) || now-stockCacheTimes.get(id)>60000);
     if (!idsToLoad.length) return;
-    const pending = idsToLoad.filter(id => !stockFetchPromises.has(id));
-    const promises = idsToLoad.map(id => stockFetchPromises.get(id)).filter(Boolean);
+    const pending = idsToLoad.filter(id=>!stockFetchPromises.has(id));
+    const promises = new Set(idsToLoad.map(id=>stockFetchPromises.get(id)).filter(Boolean));
     if (pending.length) {
-        const fetchPromise = window.firebaseData.getProductStocks(pending);
-        pending.forEach(id => stockFetchPromises.set(id, fetchPromise));
-        promises.push(fetchPromise);
+        const generation = stockFetchGeneration;
+        const requestedAt = Date.now();
+        // Each network batch is applied once, even when multiple requests share its promise.
+        const fetchPromise = Promise.resolve().then(()=>window.firebaseData.getProductStocks(pending)).then(rows=>{
+            if (generation === stockFetchGeneration) updateCachedStock(rows.filter(row=>
+                (stockCacheTimes.get(String(row.id)) || 0) <= requestedAt
+            ));
+        }).finally(()=>{
+            pending.forEach(id=>{if(stockFetchPromises.get(id)===fetchPromise) stockFetchPromises.delete(id);});
+        });
+        pending.forEach(id=>stockFetchPromises.set(id,fetchPromise));
+        promises.add(fetchPromise);
     }
-    try {
-        const rowGroups = await Promise.all(promises);
-        updateCachedStock(rowGroups.flat());
-    } finally {
-        idsToLoad.forEach(id => stockFetchPromises.delete(id));
-    }
+    await Promise.all(promises);
 }
+
 
 let orders = [];
 // Cleared management records stay available to history pages in this collection.
@@ -2257,6 +2355,15 @@ let staffOrderHistory = [];
 let staffHistoryReady = false;
 let staffHistoryLoading = null;
 let staffHistoryUnsubscribe = null;
+let staffHistoryPrepared = false;
+let staffHistoryPage = 1;
+let staffHistoryCursorStack = [null];
+let staffHistoryHasNext = false;
+let staffHistoryRequestToken = 0;
+let staffHistoryPageLoading = false;
+let staffHistoryFullMode = false;
+let staffHistoryLoadError = "";
+const STAFF_HISTORY_PAGE_SIZE = 50;
 let quantityChangeRequests = [];
 let quantityChangeRequestsUnsubscribe = null;
 const quantityChangeRequestBusy = new Set();
@@ -2457,6 +2564,8 @@ let requirementSearchBusy = false;
 const HISTORY_ITEMS_PER_PAGE = 50;
 let historyPage = 1;
 let historySearchCache = null;
+let lastAppliedOrderRows = null;
+let lastAppliedHistorySettings = null;
 let historySearchResults = [];
 let historySearchActive = false;
 
@@ -2496,7 +2605,6 @@ function changeRole(assignedRole) {
     showPage("dashboard",
         document.querySelector(".sidebar button"));
 
-    renderInventory();
     renderManagement();
     updateDashboard();
 
@@ -2560,7 +2668,6 @@ if (previousPageId && previousPageId !== id) resetPageSearch(previousPageId);
         document.getElementById("historyCategoryFilter").value = "All Categories";
         historySearchActive = false;
         historySearchResults = [];
-        historySearchCache = null;
         populateHistoryCategoryOptions();
         renderOrderHistory();
         refreshAdminOrderHistory(true);
@@ -2573,20 +2680,19 @@ if (previousPageId && previousPageId !== id) resetPageSearch(previousPageId);
 
     if (id === "management" || id === "customerManagement" || id === "staffhistory") startQuantityChangeRequestListener();
     else stopQuantityChangeRequestListener();
-    if (id !== "staffhistory" && staffHistoryUnsubscribe) {
-        staffHistoryUnsubscribe();
-        staffHistoryUnsubscribe = null;
-        staffHistoryReady = false;
-    }
+    if (id !== "staffhistory") stopStaffHistoryPage();
 
 }
 
 function resetPageSearch(pageId) {
     if (pageId === "inventory") {
-        clearSearchInput("inventorySearch", false);
+        clearTimeout(inventoryFetchTimer);
+        inventoryLoadToken++;
+        stopInventoryLivePrices();
+        document.getElementById("inventorySearch").value = "";
+        updateSearchClearButton("inventorySearch");
         document.getElementById("inventoryCategoryFilter").value = "All Categories";
         inventoryPage = 1;
-        renderInventory();
     } else if (pageId === "order") {
         clearSearchInput("orderSearch", false);
         orderSearchPage = 1;
@@ -2698,18 +2804,16 @@ function ensureInventoryLivePrices(ids) {
     return true;
 }
 
-async function renderInventory(forceStockRefresh = false) {
+async function renderInventory(forceStockRefresh = false, deferStockRefresh = false) {
+    if (!document.getElementById("inventory")?.classList.contains("active")) return;
+    clearTimeout(inventoryFetchTimer);
+    inventoryFetchTimer = null;
 
     let query = document.getElementById("inventorySearch")
         .value.toLowerCase().trim();
     const category = document.getElementById("inventoryCategoryFilter")?.value || "All Categories";
 
-    let filtered = catalogProducts.filter(p =>
-        (category === "All Categories" || p.category === category) &&
-        [p.id,p.name,p.category].some(value =>
-            String(value || "").toLowerCase().includes(query)
-        )
-    );
+    const filtered = findCatalogMatches(query,category);
 
     const totalPages = Math.max(1, Math.ceil(filtered.length / INVENTORY_ITEMS_PER_PAGE));
     inventoryPage = Math.max(1, Math.min(inventoryPage, totalPages));
@@ -2729,19 +2833,17 @@ async function renderInventory(forceStockRefresh = false) {
         header += "<th>IN / OUT</th>";
     }
 
-    document.getElementById("inventoryHeader").innerHTML =
-        header;
-
-    document.getElementById("inventoryBody").innerHTML =
-
+    reconcileView(document.getElementById("inventoryHeader"),header);
+    const liveById = new Map(products.map(product=>[String(product.id),product]));
+    reconcileView(document.getElementById("inventoryBody"),
         visibleProducts.map(catalogProduct => {
-            const p = products.find(item => item.id === catalogProduct.id) ||
+            const p = liveById.get(String(catalogProduct.id)) ||
                 {...catalogProduct,stock:0,stockReady:false};
             const priceEditing = editingProductPrices.has(String(p.id));
             const priceSaved = p.unitPrice != null && !priceEditing;
             return `
 
-        <tr>
+        <tr data-render-key="${escapeHTML(p.id)}">
             <td>${escapeHTML(p.id)}</td>
             <td>${escapeHTML(p.category)}</td>
             <td class="important-product-name">${escapeHTML(p.name)}</td>
@@ -2783,7 +2885,7 @@ async function renderInventory(forceStockRefresh = false) {
         </tr>
 
         `;
-        }).join("") || `<tr><td colspan="${role === "admin" ? 6 : 5}">No products found.</td></tr>`;
+        }).join("") || `<tr><td colspan="${role === "admin" ? 6 : 5}">No products found.</td></tr>`);
 
     const showingFrom = filtered.length ? startIndex + 1 : 0;
     const showingTo = Math.min(startIndex + INVENTORY_ITEMS_PER_PAGE, filtered.length);
@@ -2802,7 +2904,13 @@ async function renderInventory(forceStockRefresh = false) {
     const stockNeedsRefresh = forceStockRefresh || visibleIds.some(id =>
         !stockCacheTimes.has(id) || now - stockCacheTimes.get(id) > 60000
     );
-    if (!stockNeedsRefresh) return;
+    if (!stockNeedsRefresh || !document.getElementById("inventory")?.classList.contains("active")) return;
+    if (deferStockRefresh) {
+        inventoryFetchTimer = setTimeout(()=>{
+            if (loadToken === inventoryLoadToken && document.getElementById("inventory")?.classList.contains("active")) renderInventory(false);
+        },300);
+        return;
+    }
     try {
         await loadStockForIds(visibleIds, forceStockRefresh);
         if (loadToken === inventoryLoadToken) renderInventory(false);
@@ -2882,7 +2990,7 @@ async function editProductUnitPrice(productId) {
 
 function changeInventoryPage(direction) {
     inventoryPage += direction;
-    renderInventory(true);
+    renderInventory(false);
 }
 
 
@@ -3473,26 +3581,22 @@ function searchProducts() {
         updateProductSearchPagination("orderSearch", 0, 1);
         return;
     }
-    const allResults = catalogProducts.filter(product =>
-        (selectedCategory === "All Categories" || product.category === selectedCategory) &&
-        [product.id, product.name, product.category].some(value =>
-            !query || String(value || "").toLowerCase().includes(query)
-        )
-    );
+    const allResults = findCatalogMatches(query,selectedCategory);
     const pageCount = Math.max(1, Math.ceil(allResults.length / ORDER_SEARCH_ITEMS_PER_PAGE));
     orderSearchPage = Math.min(Math.max(1, orderSearchPage), pageCount);
     const offset = (orderSearchPage - 1) * ORDER_SEARCH_ITEMS_PER_PAGE;
     const results = allResults.slice(offset, offset + ORDER_SEARCH_ITEMS_PER_PAGE);
     updateProductSearchPagination("orderSearch", allResults.length, orderSearchPage);
-    document.getElementById("searchResults").innerHTML = results.map(product => {
-        const stockProduct = products.find(item => item.id === product.id);
+    const liveById = new Map(products.map(product=>[String(product.id),product]));
+    reconcileView(document.getElementById("searchResults"), results.map(product => {
+        const stockProduct = liveById.get(String(product.id));
         const liveProduct = stockProduct || {...product, stock:0, stockReady:false};
         const cartItem = cart.find(item => item.id === product.id);
         const locked = isProductLockedForManagement(product.id, "order", selectedOrderType) || isProductAlreadyInCart(product.id);
         const waitingForOrders = !window.ordersDataReady;
         const quantityValue = orderQuantityDrafts.has(product.id) ? orderQuantityDrafts.get(product.id) : (cartItem?.qty ?? "");
         return `
-        <div class="product-result">
+        <div class="product-result" data-render-key="${escapeHTML(product.id)}">
             <div class="product-result-main">
                 <strong>${escapeHTML(product.name)}</strong>
                 <div class="small">${escapeHTML(product.id)} · ${escapeHTML(product.category)} · Available: ${liveProduct.stockReady ? liveProduct.stock : "Loading…"}</div>
@@ -3508,7 +3612,7 @@ function searchProducts() {
                 </button>
             </div>
         </div>`;
-    }).join("") || '<div class="small" style="padding:12px 0">No matching products found.</div>';
+    }).join("") || '<div class="small" style="padding:12px 0">No matching products found.</div>');
     const now = Date.now();
     const refreshNeeded = results.some(product => !stockCacheTimes.has(String(product.id)) || now - stockCacheTimes.get(String(product.id)) > 60000);
     if (results.length && window.productDataReady && refreshNeeded) {
@@ -3520,7 +3624,7 @@ function searchProducts() {
                 console.error("Could not load matching product stock:", error);
                 if (loadToken === orderSearchToken) document.getElementById("searchResults").insertAdjacentHTML("beforeend", '<div class="small" style="padding:8px 0;color:#b91c1c">Could not load stock. Check Firebase access and try again.</div>');
             }
-        }, 250);
+        }, 300);
     }
 }
 
@@ -3571,11 +3675,11 @@ async function addToCart(id) {
 
 function renderCart() {
 
-    document.getElementById("cart").innerHTML =
+    reconcileView(document.getElementById("cart"),
 
         cart.map((p,i) => `
 
-        <div class="cart-row">
+        <div class="cart-row" data-render-key="${escapeHTML(p.id)}">
 
             <div class="cart-row-main">
                 <strong>${escapeHTML(p.name)}</strong>
@@ -3591,7 +3695,7 @@ function renderCart() {
                    value="${p.qty}"
                    aria-label="Quantity for ${escapeAttr(p.name)}"
                    ${p.stockReady ? "" : "disabled"}
-                   onchange="updateQty(${i},this.value)">
+                   onchange="updateQty(${i},this.value,this)">
 
             <textarea class="cart-item-note" maxlength="300" rows="2"
                       aria-label="Note for ${escapeAttr(p.name)}"
@@ -3605,7 +3709,7 @@ function renderCart() {
 
         </div>
 
-        `).join("") || '<div class="small">No products added yet.</div>';
+        `).join("") || '<div class="small">No products added yet.</div>');
 
     updateOrderSubmitButton();
     saveUserOrderDraft();
@@ -3623,7 +3727,7 @@ function updateOrderSubmitButton() {
     button.disabled = !window.ordersDataReady || submitted || orderSubmissionInProgress || cart.length === 0 || cart.some(item => !item.stockReady) || !orderSequenceReady || (customerOrder && !isValidOrderFrom(document.getElementById("customerName")?.value));
 }
 
-function updateQty(i, value) {
+function updateQty(i, value, control = null) {
 
     let qty = Number(value);
 
@@ -3633,6 +3737,7 @@ function updateQty(i, value) {
         qty > cart[i].stock
     ) {
         alert("Enter a valid quantity within available stock.");
+        if (control && cart[i]) control.value = String(cart[i].qty);
         renderCart();
         return;
     }
@@ -3679,26 +3784,22 @@ function searchBillingProducts() {
         updateProductSearchPagination("billingSearch", 0, 1);
         return;
     }
-    const allResults = catalogProducts.filter(product =>
-        (selectedCategory === "All Categories" || product.category === selectedCategory) &&
-        [product.id, product.name, product.category].some(value =>
-            !query || String(value || "").toLowerCase().includes(query)
-        )
-    );
+    const allResults = findCatalogMatches(query,selectedCategory);
     const pageCount = Math.max(1, Math.ceil(allResults.length / ORDER_SEARCH_ITEMS_PER_PAGE));
     billingSearchPage = Math.min(Math.max(1, billingSearchPage), pageCount);
     const offset = (billingSearchPage - 1) * ORDER_SEARCH_ITEMS_PER_PAGE;
     const results = allResults.slice(offset, offset + ORDER_SEARCH_ITEMS_PER_PAGE);
     updateProductSearchPagination("billingSearch", allResults.length, billingSearchPage);
-    document.getElementById("billingSearchResults").innerHTML = results.map(product => {
-        const stockProduct = products.find(item => item.id === product.id);
+    const liveById = new Map(products.map(product=>[String(product.id),product]));
+    reconcileView(document.getElementById("billingSearchResults"), results.map(product => {
+        const stockProduct = liveById.get(String(product.id));
         const liveProduct = stockProduct || {...product, stock:0, stockReady:false};
         const cartItem = billingCart.find(item => item.id === product.id);
         const locked = isProductLockedForManagement(product.id, "order", selectedOrderType, "billing") || billingCart.some(item=>item.id===product.id);
         const waitingForOrders = !window.ordersDataReady;
         const quantityValue = billingQuantityDrafts.has(product.id) ? billingQuantityDrafts.get(product.id) : (cartItem?.qty ?? "");
         return `
-        <div class="product-result">
+        <div class="product-result" data-render-key="${escapeHTML(product.id)}">
             <div class="product-result-main">
                 <strong>${escapeHTML(product.name)}</strong>
                 <div class="small">${escapeHTML(product.id)} · ${escapeHTML(product.category)} · Available: ${liveProduct.stockReady ? liveProduct.stock : "Loading…"}</div>
@@ -3714,7 +3815,7 @@ function searchBillingProducts() {
                 </button>
             </div>
         </div>`;
-    }).join("") || '<div class="small" style="padding:12px 0">No matching products found.</div>';
+    }).join("") || '<div class="small" style="padding:12px 0">No matching products found.</div>');
     const now = Date.now();
     const refreshNeeded = results.some(product => !stockCacheTimes.has(String(product.id)) || now - stockCacheTimes.get(String(product.id)) > 60000);
     if (results.length && window.productDataReady && refreshNeeded) {
@@ -3726,7 +3827,7 @@ function searchBillingProducts() {
                 console.error("Could not load matching product stock:", error);
                 if (loadToken === billingSearchToken) document.getElementById("billingSearchResults").insertAdjacentHTML("beforeend", '<div class="small" style="padding:8px 0;color:#b91c1c">Could not load stock. Check Firebase access and try again.</div>');
             }
-        }, 250);
+        }, 300);
     }
 }
 
@@ -3779,11 +3880,11 @@ async function addToBillingCart(id) {
 
 function renderBillingCart() {
 
-    document.getElementById("billingCart").innerHTML =
+    reconcileView(document.getElementById("billingCart"),
 
         billingCart.map((p,i) => `
 
-        <div class="cart-row">
+        <div class="cart-row" data-render-key="${escapeHTML(p.id)}">
 
             <div class="cart-row-main">
                 <strong>${escapeHTML(p.name)}</strong>
@@ -3802,7 +3903,7 @@ function renderBillingCart() {
                    value="${p.qty}"
                    aria-label="Quantity for ${escapeAttr(p.name)}"
                    ${p.stockReady ? "" : "disabled"}
-                   onchange="updateBillingQty(${i},this.value)">
+                   onchange="updateBillingQty(${i},this.value,this)">
 
             <textarea class="cart-item-note" maxlength="300" rows="2"
                       aria-label="Note for ${escapeAttr(p.name)}"
@@ -3816,7 +3917,7 @@ function renderBillingCart() {
 
         </div>
 
-        `).join("") || '<div class="small">No products added yet.</div>';
+        `).join("") || '<div class="small">No products added yet.</div>');
 
     updateBillingSubmitButton();
     saveUserOrderDraft();
@@ -3857,7 +3958,7 @@ function updateBillingSubmitButton() {
 }
 
 
-function updateBillingQty(i, value) {
+function updateBillingQty(i, value, control = null) {
     if (!canAccessBilling() || billingSubmissionInProgress || !billingCart[i]) return;
 
     let qty = Number(value);
@@ -3868,6 +3969,7 @@ function updateBillingQty(i, value) {
         qty > billingCart[i].stock
     ) {
         alert("Enter a valid quantity within available stock.");
+        if (control && billingCart[i]) control.value = String(billingCart[i].qty);
         renderBillingCart();
         return;
     }
@@ -3923,25 +4025,21 @@ function searchReturnProducts() {
         updateProductSearchPagination("returnSearch", 0, 1);
         return;
     }
-    const allResults = catalogProducts.filter(product =>
-        (selectedCategory === "All Categories" || product.category === selectedCategory) &&
-        [product.id, product.name, product.category].some(value =>
-            !query || String(value || "").toLowerCase().includes(query)
-        )
-    );
+    const allResults = findCatalogMatches(query,selectedCategory);
     const pageCount = Math.max(1, Math.ceil(allResults.length / ORDER_SEARCH_ITEMS_PER_PAGE));
     returnSearchPage = Math.min(Math.max(1, returnSearchPage), pageCount);
     const offset = (returnSearchPage - 1) * ORDER_SEARCH_ITEMS_PER_PAGE;
     const results = allResults.slice(offset, offset + ORDER_SEARCH_ITEMS_PER_PAGE);
     updateProductSearchPagination("returnSearch", allResults.length, returnSearchPage);
-    document.getElementById("returnSearchResults").innerHTML = results.map(product => {
-        const stockProduct = products.find(item => item.id === product.id);
+    const liveById = new Map(products.map(product=>[String(product.id),product]));
+    reconcileView(document.getElementById("returnSearchResults"), results.map(product => {
+        const stockProduct = liveById.get(String(product.id));
         const liveProduct = stockProduct || {...product, stock:0, stockReady:false};
         const locked = isProductLockedForManagement(product.id, "return") || isProductAlreadyInCart(product.id, "return");
         const waitingForOrders = !window.ordersDataReady;
         const quantityValue = returnQuantityDrafts.has(product.id) ? returnQuantityDrafts.get(product.id) : (returnCart.find(item => item.id === product.id)?.qty ?? "");
         return `
-        <div class="product-result">
+        <div class="product-result" data-render-key="${escapeHTML(product.id)}">
             <div class="product-result-main">
                 <strong>${escapeHTML(product.name)}</strong>
                 <div class="small">${escapeHTML(product.id)} · ${escapeHTML(product.category)} · Current stock: ${liveProduct.stockReady ? liveProduct.stock : "Loading…"}</div>
@@ -3957,7 +4055,7 @@ function searchReturnProducts() {
                 </button>
             </div>
         </div>`;
-    }).join("") || '<div class="small" style="padding:12px 0">No matching products found.</div>';
+    }).join("") || '<div class="small" style="padding:12px 0">No matching products found.</div>');
     const now = Date.now();
     const refreshNeeded = results.some(product => !stockCacheTimes.has(String(product.id)) || now - stockCacheTimes.get(String(product.id)) > 60000);
     if (results.length && window.productDataReady && refreshNeeded) {
@@ -3969,7 +4067,7 @@ function searchReturnProducts() {
                 console.error("Could not load matching return stock:", error);
                 if (loadToken === returnSearchToken) document.getElementById("returnSearchResults").insertAdjacentHTML("beforeend", '<div class="small" style="padding:8px 0;color:#b91c1c">Could not load stock. Check Firebase access and try again.</div>');
             }
-        }, 250);
+        }, 300);
     }
 }
 
@@ -4003,8 +4101,8 @@ async function addToReturnCart(id) {
 
 
 function renderReturnCart() {
-    document.getElementById("returnCart").innerHTML = returnCart.map((product, index) => `
-        <div class="cart-row">
+    reconcileView(document.getElementById("returnCart"), returnCart.map((product, index) => `
+        <div class="cart-row" data-render-key="${escapeHTML(product.id)}">
             <div class="cart-row-main">
                 <strong>${escapeHTML(product.name)}</strong>
                 <div class="small">${escapeHTML(product.id)} · Current stock: ${product.stockReady ? product.stock : catalogProducts.some(item => String(item.id) === String(product.id)) ? "Checking live stock…" : "No longer in inventory"}</div>
@@ -4012,14 +4110,14 @@ function renderReturnCart() {
             <input type="number" min="1" step="1" value="${product.qty}"
                    aria-label="Return quantity for ${escapeAttr(product.name)}"
                    ${product.stockReady ? "" : "disabled"}
-                   onchange="updateReturnQty(${index},this.value)">
+                   onchange="updateReturnQty(${index},this.value,this)">
             <button class="red" type="button" onclick="removeReturnCart(${index})">Remove</button>
             <textarea class="cart-item-note" maxlength="300" rows="2"
                       aria-label="Return note for ${escapeAttr(product.name)}"
                       placeholder="Note for this item (optional)"
                       oninput="updateReturnNote(${index},this.value)">${escapeHTML(product.note || "")}</textarea>
         </div>
-    `).join("") || '<div class="small">No products added yet.</div>';
+    `).join("") || '<div class="small">No products added yet.</div>');
     updateReturnSubmitButton();
     saveUserOrderDraft();
 }
@@ -4035,10 +4133,11 @@ function updateReturnSubmitButton() {
 }
 
 
-function updateReturnQty(index, value) {
+function updateReturnQty(index, value, control = null) {
     const quantity = Number(value);
     if (!Number.isInteger(quantity) || quantity < 1) {
         alert("Enter a whole return quantity greater than zero.");
+        if (control && returnCart[index]) control.value = String(returnCart[index].qty);
         renderReturnCart();
         return;
     }
@@ -4602,8 +4701,10 @@ async function clearOrderManagement() {
 
 
 function renderManagement() {
-    renderManagementList("orderList", managementView, "quantityChangeRequestsPanel");
-    renderManagementList("customerOrderList", "customer", "customerQuantityChangeRequestsPanel");
+    if (document.getElementById("management")?.classList.contains("active"))
+        renderManagementList("orderList", managementView, "quantityChangeRequestsPanel");
+    if (document.getElementById("customerManagement")?.classList.contains("active"))
+        renderManagementList("customerOrderList", "customer", "customerQuantityChangeRequestsPanel");
 }
 
 function renderManagementList(containerId, pageMode, panelId) {
@@ -4626,16 +4727,20 @@ function renderManagementList(containerId, pageMode, panelId) {
         return;
     }
     const managementPageActive = document.getElementById("management")?.classList.contains("active") || document.getElementById("customerManagement")?.classList.contains("active");
-    if (managementPageActive && !managementStockLoadInProgress) {
-        const activeProductIds = [...new Set(orders.flatMap(order => (Array.isArray(order.items) ? order.items : []).map(item => String(item.id))))];
+    const thisManagementActive = document.getElementById(pageMode === "customer" ? "customerManagement" : "management")?.classList.contains("active");
+    if (managementPageActive && thisManagementActive && !managementStockLoadInProgress) {
+        const activeProductIds = [...new Set(visibleOrders.flatMap(order => (Array.isArray(order.items) ? order.items : []).map(item => String(item.id))))];
         const now = Date.now();
         const needsRefresh = activeProductIds.some(id => !stockCacheTimes.has(id) || now - stockCacheTimes.get(id) > 60000);
         if (needsRefresh) {
             managementStockLoadInProgress = true;
             loadStockForIds(activeProductIds).then(() => {
+                managementStockLoadInProgress = false;
                 if (document.getElementById("management")?.classList.contains("active") || document.getElementById("customerManagement")?.classList.contains("active")) renderManagement();
-            }).catch(error => console.error("Could not refresh stock for active orders:", error))
-              .finally(() => { managementStockLoadInProgress = false; });
+            }).catch(error => {
+                managementStockLoadInProgress = false;
+                console.error("Could not refresh stock for active orders:", error);
+            });
         }
     }
     const orderTime = order => Number(order.createdAtValue || 0) || Date.parse(order.date || "") || 0;
@@ -4648,15 +4753,16 @@ function renderManagementList(containerId, pageMode, panelId) {
         const group=categoryGroups.get(key);group.newestAt=Math.max(group.newestAt,orderTime(order));group.rows.push({order,item});
     }));
     const categories=[...categoryGroups.values()].sort((a,b)=>b.newestAt-a.newestAt||a.label.localeCompare(b.label));
-    container.innerHTML = categories.map(categoryGroup => {
+    const liveById = new Map(products.map(product=>[String(product.id),product]));
+    reconcileView(container,categories.map(categoryGroup => {
         const rows=categoryGroup.rows.map(({order,item}) => {
             const isReturn=order.kind==="return";
-            const product=products.find(p=>p.id===item.id);
+            const product=liveById.get(String(item.id));
             const available=product?product.stock:0;
             const statusClass=String(item.status||"Pending").toLowerCase();
             const completed=item.status==="Completed";
             const hasOpenQuantityChange=quantityChangeRequestFor(orderRecordKey(order),item.id)?.status==="Pending";
-            return `<tr>
+            return `<tr data-render-key="${escapeHTML(JSON.stringify([orderRecordKey(order),item.id]))}">
                 <td>${escapeHTML(order.id)}</td>
                 <td><span class="badge ${isReturn?"badge-return":"badge-order"}">${escapeHTML(order.type)}</span>${order.orderSource==="billing"?'<div class="small" style="margin-top:5px;color:#475569">Billing</div>':""}</td>
                 <td>${escapeHTML(submitterLabel(order))} · ${escapeHTML(formatDateTime12h(order.createdAtValue||order.date))}${order.customer?`<br>${order.type==="Customer Order"&&order.orderSource!=="billing"&&isValidOrderFrom(order.customer)?"Order From: ":""}${escapeHTML(order.customer)}`:""}</td>
@@ -4672,11 +4778,11 @@ function renderManagementList(containerId, pageMode, panelId) {
                 ${role==="admin"?`<td><button class="admin-approve ${completed?"is-approved":""}" onclick="${isReturn?"stockInReturn":"stockOutItem"}('${escapeAttr(orderRecordKey(order))}','${escapeAttr(item.id)}')" ${item.status!=="Approved"||completed||hasOpenQuantityChange?"disabled":""}>${completed?"Completed":isReturn?"Stock IN":"Stock OUT"}</button></td>`:""}
             </tr>`;
         }).join("");
-        return `<div class="category-box"><h3>Category: ${escapeHTML(categoryGroup.label)}</h3>
+        return `<div class="category-box" data-render-key="${escapeHTML(categoryGroup.key)}"><h3>Category: ${escapeHTML(categoryGroup.label)}</h3>
             <div class="table-wrap" data-category-key="${escapeAttr(categoryGroup.key)}"><table>
                 <thead><tr><th>Order ID</th><th>Type</th><th>Submitted By / Date</th><th>Product ID</th><th>Product</th><th class="management-requested-qty">Requested Qty</th><th>Item Note</th><th class="management-current-stock">Current Stock</th><th>Decision</th>${role==="admin"?"<th>Stock Action</th>":""}</tr></thead>
                 <tbody>${rows}</tbody></table></div></div>`;
-    }).join("");
+    }).join(""));
     window.requestAnimationFrame(() => container.querySelectorAll(".table-wrap[data-category-key]").forEach(table => {
         const position=savedHorizontalPositions.get(table.dataset.categoryKey);if(!position)return;table.scrollLeft=position.left;table.scrollTop=position.top;
     }));
@@ -4684,6 +4790,15 @@ function renderManagementList(containerId, pageMode, panelId) {
 
 // ORDER DECISION AND ITEM STOCK OUT
 // ======================================
+
+function resetManagementControl(orderId,productId,selector,value) {
+    const wanted = JSON.stringify([orderId,productId]);
+    for (const row of document.querySelectorAll("#management tr[data-render-key],#customerManagement tr[data-render-key]")) {
+        if (row.getAttribute("data-render-key") !== wanted) continue;
+        const control = row.querySelector(selector);
+        if (control) control.value = String(value ?? "");
+    }
+}
 
 async function setDecision(orderId, productId, status) {
 
@@ -4699,6 +4814,7 @@ async function setDecision(orderId, productId, status) {
     if (!item || item.status === "Completed") return;
     if (status !== item.status && quantityChangeRequestFor(orderId, productId)?.status === "Pending") {
         alert("Review the pending quantity change request before changing this order item's decision.");
+        resetManagementControl(orderId,productId,".decision-select",item.status);
         renderManagement();
         return;
     }
@@ -4726,6 +4842,7 @@ async function setDecision(orderId, productId, status) {
         renderOrderHistory();
     } catch (error) {
         item.status = previousStatus;
+        resetManagementControl(orderId,productId,".decision-select",previousStatus);
         for (const [key, value] of Object.entries(previousApproval)) {
             if (value === undefined) delete item[key];
             else item[key] = value;
@@ -4757,6 +4874,7 @@ function updateOrderQuantity(orderId, productId, value) {
     if (!item || item.status === "Completed") return;
     if (quantityChangeRequestFor(orderId, productId)?.status === "Pending") {
         alert("Review the pending quantity change request before changing this order quantity.");
+        resetManagementControl(orderId,productId,".management-qty-input",item.qty);
         renderManagement();
         return;
     }
@@ -4764,6 +4882,7 @@ function updateOrderQuantity(orderId, productId, value) {
     const quantity = Number(value);
     if (!Number.isInteger(quantity) || quantity < 1) {
         alert("Enter a whole quantity greater than zero.");
+        resetManagementControl(orderId,productId,".management-qty-input",item.qty);
         renderManagement();
         return;
     }
@@ -4771,6 +4890,7 @@ function updateOrderQuantity(orderId, productId, value) {
     const product = products.find(p => p.id === productId);
     if (!product || (order.kind !== "return" && quantity > product.stock)) {
         alert(`Quantity cannot exceed available stock${product ? ` (${product.stock})` : ""}.`);
+        resetManagementControl(orderId,productId,".management-qty-input",item.qty);
         renderManagement();
         return;
     }
@@ -5209,58 +5329,138 @@ function mergeStaffHistoryRecords(...recordGroups) {
     return [...merged.values()];
 }
 
-async function ensureStaffHistoryLoaded() {
+function staffHistoryIsActive() {
+    return role === "staff" && Boolean(document.getElementById("staffhistory")?.classList.contains("active"));
+}
+function stopStaffHistoryPage() {
+    staffHistoryRequestToken++;
+    if (staffHistoryUnsubscribe) staffHistoryUnsubscribe();
+    staffHistoryUnsubscribe = null;
+    staffHistoryReady = false;
+    staffHistoryPageLoading = false;
+    staffHistoryLoadError = "";
+    staffHistoryPage = 1;
+    staffHistoryCursorStack = [null];
+    staffHistoryHasNext = false;
+    staffHistoryFullMode = false;
+    staffOrderHistory = [];
+}
+async function ensureStaffHistoryPrepared() {
+    if (staffHistoryPrepared) return;
     if (staffHistoryLoading) return staffHistoryLoading;
-    staffHistoryLoading = (async () => {
-        const settings = await window.firebaseData.getSettings();
+    const identity = signedInIdentity.uid;
+    const preparation = (async () => {
+        let settings = {};
         if (!legacyStaffHistoryMigrated) {
+            settings = await window.firebaseData.getSettings();
             if (!settings.staffHistoryStorageMigrated) {
                 const legacy = await window.firebaseData.getLegacyStaffOrders();
                 const previousClearAt = Number(settings.staffHistoryClearedAt || 0);
-                const migrated = legacy.map(order => ({
-                    ...order,
-                    items:(order.items || []).filter(item => {
-                        const status = String(item.status || "").toLowerCase();
-                        if (!["completed", "denied"].includes(status)) return true;
-                        return Number(item.completedAtValue || order.createdAtValue || 0) > previousClearAt;
-                    })
-                })).filter(order => order.items.length > 0);
+                const migrated = legacy.map(order=>({...order,items:(order.items||[]).filter(item=>{
+                    const status = String(item.status || "").toLowerCase();
+                    return !["completed","denied"].includes(status) || Number(item.completedAtValue || order.createdAtValue || 0)>previousClearAt;
+                })})).filter(order=>order.items.length>0);
                 await window.firebaseData.seedStaffHistory(migrated);
                 await window.firebaseData.setSettings({staffHistoryStorageMigrated:true});
             }
+            if (identity!==signedInIdentity.uid) return;
             legacyStaffHistoryMigrated = true;
         }
-        const existingHistory = await window.firebaseData.getStaffHistory();
-        const meta = existingHistory.find(order => order.docId === "_staffHistoryMeta") || {};
+        let meta, existing = null;
+        try { meta = await window.firebaseData.getStaffHistoryMeta(); }
+        catch (error) {
+            existing = await window.firebaseData.getStaffHistory();
+            meta = existing.find(record=>record.docId==="_staffHistoryMeta") || {};
+        }
         if (!meta.historyBackfillV3) {
+            existing = existing || await window.firebaseData.getStaffHistory();
             const legacy = await window.firebaseData.getLegacyStaffOrders();
-            const previousClearAt = Number(meta.historyClearedAt || settings.staffHistoryClearedAt || 0);
-            const eligibleLegacy = legacy.filter(order => order.items.length > 0);
-            const cleanExisting = existingHistory.filter(order => Array.isArray(order.items));
-            await window.firebaseData.seedStaffHistory(mergeStaffHistoryRecords(cleanExisting, eligibleLegacy));
-            await window.firebaseData.saveStaffHistoryMeta({historyBackfillV2:true, historyBackfillV3:true, historyClearedAt:previousClearAt});
+            const previousClearAt = Number(meta.historyClearedAt || settings.staffHistoryClearedAt || staffHistoryClearedAt || 0);
+            await window.firebaseData.seedStaffHistory(mergeStaffHistoryRecords(existing.filter(order=>Array.isArray(order.items)), legacy.filter(order=>order.items.length>0)));
+            await window.firebaseData.saveStaffHistoryMeta({historyBackfillV2:true,historyBackfillV3:true,historyClearedAt:previousClearAt});
         }
-        staffOrderHistory = await window.firebaseData.getStaffHistory();
-        staffHistoryReady = true;
-        if (!staffHistoryUnsubscribe && document.getElementById("staffhistory")?.classList.contains("active")) {
-            staffHistoryUnsubscribe = window.firebaseData.listenStaffHistory(rows => {
-                staffOrderHistory = rows;
-                staffHistoryReady = true;
-                if (document.getElementById("staffhistory")?.classList.contains("active")) renderStaffOrderHistory();
-            });
-        }
-        if (document.getElementById("staffhistory")?.classList.contains("active")) renderStaffOrderHistory();
-    })().finally(() => { staffHistoryLoading = null; });
-    return staffHistoryLoading;
+        if (identity === signedInIdentity.uid) staffHistoryPrepared = true;
+    })();
+    staffHistoryLoading = preparation;
+    try { await preparation; }
+    finally { if (staffHistoryLoading===preparation) staffHistoryLoading = null; }
 }
+function updateStaffHistoryPaging() {
+    const info = document.getElementById("staffHistoryPageInfo");
+    if (!info) return;
+    info.textContent = staffHistoryPageLoading ? "Loading history…" : staffHistoryLoadError ? staffHistoryLoadError :
+        staffHistoryFullMode ? "Full history snapshot (including legacy records)" : `Page ${staffHistoryPage} · ${staffOrderHistory.filter(order=>Array.isArray(order.items)).length} order record(s)`;
+    document.getElementById("staffHistoryPrevious").disabled = staffHistoryPageLoading || staffHistoryFullMode || staffHistoryPage <= 1;
+    document.getElementById("staffHistoryNext").disabled = staffHistoryPageLoading || staffHistoryFullMode || !staffHistoryHasNext;
+    document.getElementById("staffHistoryRefresh").disabled = staffHistoryPageLoading;
+    document.getElementById("staffHistoryFull").disabled = staffHistoryPageLoading || staffHistoryFullMode;
+}
+async function loadStaffHistoryPage(page=1,full=false) {
+    if (!staffHistoryIsActive()) return;
+    const token = ++staffHistoryRequestToken;
+    if (staffHistoryUnsubscribe) staffHistoryUnsubscribe();
+    staffHistoryUnsubscribe = null;
+    staffHistoryPage = page;
+    staffHistoryFullMode = full;
+    staffHistoryReady = false;
+    staffHistoryPageLoading = true;
+    staffHistoryLoadError = "";
+    staffHistoryHasNext = false;
+    staffOrderHistory = [];
+    document.getElementById("staffOrderHistoryList").innerHTML = '<div class="small">Loading staff history…</div>';
+    updateStaffHistoryPaging();
+    const isCurrent = ()=>token===staffHistoryRequestToken && staffHistoryIsActive();
+    const failed = error=>{
+        if (!isCurrent()) return;
+        console.error("Could not load staff history:",error);
+        staffHistoryPageLoading = false;
+        staffHistoryLoadError = "Could not load history. Try Refresh or Full history.";
+        staffHistoryReady = false;
+        if (staffHistoryUnsubscribe) staffHistoryUnsubscribe();
+        staffHistoryUnsubscribe = null;
+        document.getElementById("staffOrderHistoryList").innerHTML = '<div class="small">Could not load staff history. Check your connection and Firestore rules.</div>';
+        updateStaffHistoryPaging();
+    };
+    const accept = result=>{
+        if (!isCurrent()) return;
+        staffOrderHistory = result.rows;
+        staffHistoryHasNext = Boolean(result.hasNext);
+        if (!full) staffHistoryCursorStack[page] = result.cursor;
+        staffHistoryReady = true;
+        staffHistoryPageLoading = false;
+        staffHistoryLoadError = "";
+        renderStaffOrderHistory();
+        updateStaffHistoryPaging();
+    };
+    try {
+        await ensureStaffHistoryPrepared();
+        if (!isCurrent()) return;
+        if (full) {
+            // Explicit recovery view includes old records without a createdAtValue field.
+            accept({rows:await window.firebaseData.getStaffHistory(),hasNext:false});
+        } else {
+            staffHistoryUnsubscribe = window.firebaseData.listenStaffHistoryPage(
+                staffHistoryCursorStack[page-1] || null, STAFF_HISTORY_PAGE_SIZE, accept, failed
+            );
+        }
+    } catch (error) { failed(error); }
+}
+function changeStaffHistoryPage(direction) {
+    if (staffHistoryPageLoading || staffHistoryFullMode) return;
+    const next = staffHistoryPage + direction;
+    if (next<1 || (direction>0 && !staffHistoryHasNext)) return;
+    loadStaffHistoryPage(next);
+}
+function refreshStaffHistory() {
+    staffHistoryCursorStack = [null];
+    loadStaffHistoryPage(1);
+}
+function loadFullStaffHistory() { loadStaffHistoryPage(1,true); }
 
 function renderStaffOrderHistory() {
+    if (!staffHistoryIsActive()) return;
     if (!staffHistoryReady) {
-        document.getElementById("staffOrderHistoryList").innerHTML = '<div class="small">Loading staff history…</div>';
-        ensureStaffHistoryLoaded().catch(error => {
-            console.error("Could not load staff history:", error);
-            document.getElementById("staffOrderHistoryList").innerHTML = '<div class="small">Could not load staff history. Check your connection and Firestore rules.</div>';
-        });
+        if (!staffHistoryPageLoading && !staffHistoryLoadError) loadStaffHistoryPage(1);
         return;
     }
 
@@ -5271,7 +5471,7 @@ function renderStaffOrderHistory() {
     });
     // Active pending or approved items remain visible until they are completed
     // or denied. Cleared terminal items cannot reappear from Order Management.
-        orders.filter(isStaffOrder).forEach(order => {
+    if (staffHistoryPage === 1 || staffHistoryFullMode) orders.filter(isStaffOrder).forEach(order => {
         const key = order?.recordId || order?.docId || order?.id;
         if (!key) return;
         const activeItems = (order.items || []).filter(item => !["completed", "denied"].includes(String(item.status || "").toLowerCase()));
@@ -5318,8 +5518,8 @@ function renderStaffOrderHistory() {
         return;
     }
 
-    container.innerHTML = `
-        <div class="staff-history-row staff-history-header">
+    reconcileView(container,`
+        <div class="staff-history-row staff-history-header" data-render-key="staff-history-header">
             <span>Date</span>
             <span>Order ID / Staff</span>
             <span>Product</span>
@@ -5345,7 +5545,7 @@ function renderStaffOrderHistory() {
                 requestAction = `<span class="staff-history-status">Change denied</span>`;
             }
             return `
-            <div class="staff-history-row">
+            <div class="staff-history-row" data-render-key="${escapeHTML(JSON.stringify([item.orderRecordId,item.productId]))}">
                 <span>${escapeHTML(item.date)}</span>
                 <span class="staff-history-order-cell"><strong>${escapeHTML(item.orderId)}</strong><small>${escapeHTML(item.submittedBy)}</small></span>
                 <span title="${escapeAttr(item.productName)}">
@@ -5370,7 +5570,8 @@ function renderStaffOrderHistory() {
             </div>
         `;
         }).join("")}
-    `;
+    `);
+    updateStaffHistoryPaging();
 
 }
 
@@ -5381,13 +5582,18 @@ async function clearStaffOrderHistory() {
     const button = document.querySelector('#staffhistory button[onclick="clearStaffOrderHistory()"]');
     if (button) button.disabled = true;
     try {
-        await ensureStaffHistoryLoaded();
+        await ensureStaffHistoryPrepared();
+        stopStaffHistoryPage();
+        staffHistoryPageLoading = true;
+        updateStaffHistoryPaging();
         const result = await window.firebaseData.clearStaffHistory();
-        staffOrderHistory = result.remaining;
-        renderStaffOrderHistory();
+        staffHistoryPageLoading = false;
+        refreshStaffHistory();
         alert(`Deleted ${result.deleted} completed or denied item record(s). Pending and approved items remain.`);
     } catch (error) {
         console.error("Could not permanently clear staff history:", error);
+        staffHistoryPageLoading = false;
+        if (staffHistoryIsActive()) refreshStaffHistory();
         alert("Could not clear staff history. Check Firestore rules and try again.");
     } finally {
         if (button) button.disabled = false;
@@ -5485,7 +5691,7 @@ function renderOrderHistory() {
             .sort((a,b) => Number(b.completedAtValue || 0) - Number(a.completedAtValue || 0));
     }
 
-    document.getElementById("activityList").innerHTML = visibleItems.length ? `
+    reconcileView(document.getElementById("activityList"),visibleItems.length ? `
 
         <div class="table-wrap">
             <table>
@@ -5506,7 +5712,7 @@ function renderOrderHistory() {
                 </thead>
                 <tbody>
                     ${visibleItems.map(item => `
-                        <tr>
+                        <tr data-render-key="${escapeHTML(JSON.stringify([item.id || item.orderRecordId,item.productId,item.status]))}">
                             <td>${escapeHTML(formatDateTime12h(item.completedAtValue || item.completedAt))}</td>
                             <td>${escapeHTML(item.orderId)}</td>
                             <td>${escapeHTML(submitterLabel(item))}</td>
@@ -5526,7 +5732,7 @@ function renderOrderHistory() {
 
     ` : historySearchActive
         ? '<div class="empty">No matching Order History records found.</div>'
-        : '<div class="empty">No order or stock movement history yet.</div>';
+        : '<div class="empty">No order or stock movement history yet.</div>');
 
     document.getElementById("historyPageInfo").textContent = historySearchActive
         ? `Search results: ${historySearchResults.length} · Page ${historyPage} of ${Math.max(1, Math.ceil(historySearchResults.length / HISTORY_ITEMS_PER_PAGE))}`
@@ -5560,21 +5766,19 @@ async function searchOrderHistory() {
     if (button) button.disabled = true;
     document.getElementById("activityList").innerHTML = '<div class="empty">Searching Order History…</div>';
     try {
-        const cached = historySearchCache && historySearchCache.category === selectedCategory
-            ? historySearchCache.rows
-            : null;
-        let allRows = cached;
-        if (!allRows) {
+        let completedRows = historySearchCache && historySearchCache.category === selectedCategory &&
+            Date.now()-historySearchCache.fetchedAt < 60000 ? historySearchCache.rows : null;
+        if (!completedRows) {
             await ensureHistoryBackfilled();
             const movementRows = await window.firebaseData.getAllStockMovementHistory(
                 selectedCategory === "All Categories" ? "" : selectedCategory
             );
-            const completedRows = movementRows.filter(item => String(item.status || "").toLowerCase() === "completed");
-            allRows = [...getPendingAdminOrderHistoryItems(), ...completedRows]
-                .filter(item => selectedCategory === "All Categories" || String(item.category || "") === selectedCategory)
-                .sort((a, b) => Number(b.completedAtValue || 0) - Number(a.completedAtValue || 0));
-            historySearchCache = {category:selectedCategory, rows:allRows};
+            completedRows = movementRows.filter(item => String(item.status || "").toLowerCase() === "completed");
+            historySearchCache = {category:selectedCategory, rows:completedRows, fetchedAt:Date.now()};
         }
+        const allRows = [...getPendingAdminOrderHistoryItems(), ...completedRows]
+            .filter(item => selectedCategory === "All Categories" || String(item.category || "") === selectedCategory)
+            .sort((a,b)=>Number(b.completedAtValue||0)-Number(a.completedAtValue||0));
         const fields = ["orderId", "createdByName", "approvedByName", "productId", "productName", "category", "type", "customer", "status", "completedAt"];
         historySearchResults = allRows.filter(item => !searchText || fields.some(field =>
             String(item[field] || "").toLowerCase().includes(searchText)
@@ -5941,7 +6145,15 @@ function escapeAttr(value) {
 
 // Firebase authentication and database state bridge.
 window.stockAppApplyFirebaseData = function(data) {
-    if (Array.isArray(data.orders)) orders = dedupeOrders(data.orders);
+    if (Array.isArray(data.orders) && data.orders !== lastAppliedOrderRows) {
+        lastAppliedOrderRows = data.orders;
+        historySearchCache = null;
+        orders = dedupeOrders(data.orders);
+    }
+    if (data.settingsReady && data.settings !== lastAppliedHistorySettings) {
+        lastAppliedHistorySettings = data.settings;
+        historySearchCache = null;
+    }
     if (Array.isArray(data.orderHistory)) orderHistory = data.orderHistory;
     if (Array.isArray(data.archivedOrders)) archivedOrders = data.archivedOrders;
     if (Array.isArray(data.stockMovementHistory)) stockMovementHistory = data.stockMovementHistory;
@@ -5965,7 +6177,7 @@ window.stockAppApplyFirebaseData = function(data) {
     }
     if (document.getElementById("stockApp").style.display !== "none") {
         if (document.getElementById("inventory")?.classList.contains("active")) renderInventory();
-        if (document.getElementById("management")?.classList.contains("active")) renderManagement();
+        if (document.getElementById("management")?.classList.contains("active") || document.getElementById("customerManagement")?.classList.contains("active")) renderManagement();
         if (document.getElementById("history")?.classList.contains("active")) {
             historyPendingRows = getPendingAdminOrderHistoryItems();
             renderOrderHistory();
@@ -6002,6 +6214,8 @@ window.stockAppSetRole = async function(assignedRole, email, profileData = {}, u
 
 window.stockAppShowLogin = function(message = "") {
     stopInventoryLivePrices();
+    stopStaffHistoryPage();
+    invalidateStockRequests();
     return window.stockSplashMinimum.then(() => {
     document.getElementById("stockApp").style.display = "none";
     document.getElementById("loadingScreen").style.display = "none";
@@ -6060,19 +6274,7 @@ window.firebaseSignOut = function() {};
 // INITIALIZE
 // ======================================
 
-// Refresh Staff Order History while it is open. This does not remove orders
-// from Order Management; Admin and Co-Admin clear that page manually.
-setInterval(() => {
-    const staffHistoryPage = document.getElementById("staffhistory");
-    if (
-        role === "staff" &&
-        staffHistoryPage &&
-        staffHistoryPage.classList.contains("active")
-    ) {
-        renderStaffOrderHistory();
-    }
-}, 60000);
-
+// Staff history refreshes from its current page listener, not a periodic full redraw.
 
 const CASH_MEMO_ITEMS_PER_PAGE = 12;
 const CASH_MEMO_BUSINESS = {
@@ -7158,6 +7360,19 @@ window.firebaseData = {
       await batch.commit();
     }
   },
+  getStaffHistoryMeta: async () => {
+    const snapshot = await getDoc(doc(db,"staffOrderHistory","_staffHistoryMeta"));
+    return snapshot.exists() ? snapshot.data() : {};
+  },
+  listenStaffHistoryPage: (cursor,pageSize,callback,onError) => {
+    const constraints = [orderBy("createdAtValue","desc")];
+    if (cursor) constraints.push(startAfter(cursor));
+    constraints.push(limit(pageSize+1));
+    return onSnapshot(query(collection(db,"staffOrderHistory"),...constraints),snapshot=>{
+      const docs = snapshot.docs.slice(0,pageSize);
+      callback({rows:docs.map(item=>({...item.data(),docId:item.id})),hasNext:snapshot.docs.length>pageSize,cursor:docs.length?docs[docs.length-1]:null});
+    },onError);
+  },
   getStaffHistory: async () => {
     const snapshot = await getDocs(collection(db, "staffOrderHistory"));
     return snapshot.docs.map(item => ({...item.data(), docId:item.id}));
@@ -7166,9 +7381,6 @@ window.firebaseData = {
     createdBy:"STAFF",
     ...metadata
   }, {merge:true}),
-  listenStaffHistory: callback => onSnapshot(collection(db, "staffOrderHistory"), snapshot => {
-    callback(snapshot.docs.map(item => ({...item.data(), docId:item.id})));
-  }),
   clearStaffHistory: async () => {
     const snapshot = await getDocs(collection(db, "staffOrderHistory"));
     let deleted = 0;
@@ -7191,8 +7403,7 @@ window.firebaseData = {
       historyBackfillV2:true,
       historyBackfillV3:true
     }, {merge:true});
-    const remaining = await getDocs(collection(db, "staffOrderHistory"));
-    return {deleted, remaining:remaining.docs.map(item => ({...item.data(), docId:item.id})).filter(order => Array.isArray(order.items))};
+    return {deleted};
   },
   clearOrderHistory: async () => {
     let deleted = 0;
@@ -7276,6 +7487,13 @@ window.firebaseData = {
 };
 
 function clearListeners() {
+  historySearchCache = null;
+  lastAppliedOrderRows = null;
+  lastAppliedHistorySettings = null;
+  invalidateStockRequests();
+  clearTimeout(orderSearchTimer); orderSearchToken++;
+  clearTimeout(returnSearchTimer); returnSearchToken++;
+  clearTimeout(billingSearchTimer); billingSearchToken++;
   stopInventoryLivePrices();
   unsubscribeData.forEach(stop => stop());
   unsubscribeData = [];
@@ -7283,11 +7501,9 @@ function clearListeners() {
   stopQuantityChangeRequestListener();
   quantityChangeRequests = [];
   quantityChangeRequestBusy.clear();
-  if (staffHistoryUnsubscribe) staffHistoryUnsubscribe();
-  staffHistoryUnsubscribe = null;
-  staffHistoryReady = false;
+  stopStaffHistoryPage();
+  staffHistoryPrepared = false;
   staffHistoryLoading = null;
-  staffOrderHistory = [];
   orderHistory = [];
   archivedOrders = [];
   stockMovementHistory = [];
