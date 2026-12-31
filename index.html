@@ -1531,9 +1531,10 @@ td.management-current-stock { font-weight:400; }
     to { opacity:1; }
 }
 
-/* Desktop order cards end at their last column. Keep equal column positions
-   between categories, and preserve scrolling when the available window is narrower. */
-@media screen and (min-width:1001px) {
+/* Preserve the previous layout for large touch-only/non-mouse displays. */
+@media screen and (min-width:1001px) and (hover:none),
+       screen and (min-width:1001px) and (pointer:coarse),
+       screen and (min-width:1001px) and (pointer:none) {
     #stockApp main :is(#management,#customerManagement) .category-box,
     #stockApp main #history > .card {
         width:fit-content;
@@ -1597,6 +1598,109 @@ td.management-current-stock { font-weight:400; }
     }
     #stockApp main #staffhistory .staff-history-row { width:1320px; min-width:1320px; }
     #stockApp main #staffhistory > .history-pagination { width:1320px; max-width:100%; }
+}
+
+/* PC order tables fill their cards. Compact numeric/action columns leave
+   flexible room for product names and notes; long content wraps instead of scrolling.
+   Touch/mobile views retain the existing layout. */
+@media screen and (min-width:1001px) and (hover:hover) and (pointer:fine) {
+    #stockApp main :is(#management,#customerManagement) .category-box,
+    #stockApp main #history > .card,
+    #stockApp main :is(#management,#customerManagement) .category-box .table-wrap,
+    #stockApp main #activityList .table-wrap,
+    #stockApp main #staffhistory .staff-history-list {
+        width:100%;
+        max-width:100%;
+        min-width:0;
+    }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] > table,
+    #stockApp main #activityList .table-wrap > table {
+        width:100%;
+        min-width:0;
+        table-layout:fixed;
+    }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] :is(th,td),
+    #stockApp main #activityList .table-wrap :is(th,td) {
+        white-space:normal;
+        overflow-wrap:anywhere;
+        word-break:normal;
+        padding:6px 7px;
+        vertical-align:middle;
+    }
+    /* Equal column positions in every category, including long names and notes. */
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(1) { width:9%; }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(2) { width:6%; }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(3) { width:13%; }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(4) { width:5%; }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(5) { width:calc(32% - 60px); }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(6) { width:7%; }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(7) { width:auto; }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(8) { width:4%; }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(9) { width:112px; }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(10) { width:104px; }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] > table[data-stock-action="yes"] th:nth-child(5) { width:calc(32% - 116px); }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] :is(th,td):is(:nth-child(4),:nth-child(6),:nth-child(8),:nth-child(9),:nth-child(10)) {
+        text-align:center;
+    }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] .badge { display:inline-block; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] .management-qty-input {
+        width:82px;
+        min-width:0;
+        max-width:100%;
+        padding:5px 4px;
+        text-align:center;
+    }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] .decision-select {
+        width:100%;
+        max-width:98px;
+        min-width:0;
+        padding:5px 3px;
+    }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] .admin-approve {
+        width:100%;
+        max-width:88px;
+        min-width:0;
+        padding:5px 3px;
+        white-space:normal;
+        overflow-wrap:anywhere;
+    }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] .management-stock-label-full { display:none; }
+    #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] .management-stock-label-short { display:inline; }
+    /* History: compact staff/customer columns, wider product and category. */
+    #stockApp main #activityList .table-wrap th:nth-child(1) { width:11%; }
+    #stockApp main #activityList .table-wrap th:nth-child(2) { width:10.5%; }
+    #stockApp main #activityList .table-wrap th:nth-child(3) { width:7%; }
+    #stockApp main #activityList .table-wrap th:nth-child(4) { width:8%; }
+    #stockApp main #activityList .table-wrap th:nth-child(5) { width:6%; }
+    #stockApp main #activityList .table-wrap th:nth-child(6) { width:19%; }
+    #stockApp main #activityList .table-wrap th:nth-child(7) { width:12%; }
+    #stockApp main #activityList .table-wrap th:nth-child(8) { width:6%; }
+    #stockApp main #activityList .table-wrap th:nth-child(9) { width:7.5%; }
+    #stockApp main #activityList .table-wrap th:nth-child(10) { width:7.5%; }
+    #stockApp main #activityList .table-wrap th:nth-child(11) { width:5.5%; }
+    #stockApp main #activityList .table-wrap :is(th,td):is(:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(8)) {
+        text-align:center;
+    }
+    /* Staff history has different columns and includes quantity-change actions. */
+    #stockApp main #staffhistory .staff-history-row {
+        width:100%;
+        min-width:0;
+        grid-template-columns:minmax(0,11fr) minmax(0,13fr) minmax(0,16fr) minmax(0,16fr) minmax(0,10fr) minmax(0,6fr) minmax(0,10fr) minmax(0,7fr) minmax(0,7fr) minmax(0,10fr);
+    }
+    #stockApp main #staffhistory .staff-history-row > span {
+        padding:6px 7px;
+        overflow-wrap:anywhere;
+    }
+    #stockApp main #staffhistory .staff-history-row > span:is(:nth-child(6),:nth-child(9)),
+    #stockApp main #staffhistory .staff-history-order-cell small {
+        text-align:center;
+    }
+    #stockApp main #staffhistory .staff-history-product-id { display:block; text-align:center; }
+    #stockApp main #staffhistory .staff-change-request-button {
+        max-width:100%;
+        overflow-wrap:anywhere;
+    }
+    #stockApp main #staffhistory > .history-pagination { width:100%; max-width:100%; }
 }
 
 </style>
@@ -4849,7 +4953,7 @@ function renderManagementList(containerId, pageMode, panelId) {
         }).join("");
         return `<div class="category-box" data-render-key="${escapeHTML(categoryGroup.key)}"><h3>Category: ${escapeHTML(categoryGroup.label)}</h3>
             <div class="table-wrap" data-category-key="${escapeAttr(categoryGroup.key)}"><table data-stock-action="${role === "admin" ? "yes" : "no"}">
-                <thead><tr><th>Order ID</th><th>Type</th><th>Submitted By / Date</th><th>Product ID</th><th>Product</th><th class="management-requested-qty">Requested Qty</th><th>Item Note</th><th class="management-current-stock">Current Stock</th><th>Decision</th>${role==="admin"?"<th>Stock Action</th>":""}</tr></thead>
+                <thead><tr><th>Order ID</th><th>Type</th><th>Submitted By / Date</th><th>Product ID</th><th>Product</th><th class="management-requested-qty">Requested Qty</th><th>Item Note</th><th class="management-current-stock"><span class="management-stock-label-full">Current Stock</span><span class="management-stock-label-short" hidden>Stock</span></th><th>Decision</th>${role==="admin"?"<th>Stock Action</th>":""}</tr></thead>
                 <tbody>${rows}</tbody></table></div></div>`;
     }).join(""));
     window.requestAnimationFrame(() => container.querySelectorAll(".table-wrap[data-category-key]").forEach(table => {
@@ -5618,7 +5722,7 @@ function renderStaffOrderHistory() {
                 <span>${escapeHTML(item.date)}</span>
                 <span class="staff-history-order-cell"><strong>${escapeHTML(item.orderId)}</strong><small>${escapeHTML(item.submittedBy)}</small></span>
                 <span title="${escapeAttr(item.productName)}">
-                    ${escapeHTML(item.productName)} (${escapeHTML(item.productId)})
+                    ${escapeHTML(item.productName)} <span class="staff-history-product-id">(${escapeHTML(item.productId)})</span>
                 </span>
                 <span class="staff-history-changes">
                     ${item.quantityChanges.length
