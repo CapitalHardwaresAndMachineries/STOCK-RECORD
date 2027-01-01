@@ -1722,7 +1722,8 @@ td.management-current-stock { font-weight:400; }
 #stockApp main #report .report-return-row td, #stockApp main #report .report-negative { color:#b91c1c; font-weight:700; }
 #stockApp main #report .report-table tbody tr.report-return-row { background:#fff1f1; }
 #stockApp main #report .report-table tbody tr.report-return-row:hover { background:#fee2e2; }
-#stockApp main #inventory .unit-price-editor button[id^="saveUnitPrice-"] { color:#ffeb55; }
+#stockApp main #inventory .unit-price-editor button[id^="saveUnitPrice-"],
+#stockApp main #inventory .unit-price-editor button[id^="saveUnitPrice-"]:disabled { color:#ffeb55 !important; -webkit-text-fill-color:#ffeb55 !important; }
 #stockApp main #report .report-filters { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
 #stockApp main #report .report-notice { padding:8px 10px; border:1px solid #b6c8e4; border-radius:6px; background:#e4edfb; margin:0 0 10px; color:#172554; }
 #stockApp main #report .report-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:0 0 10px; }
@@ -4744,6 +4745,7 @@ async function submitBillingOrder() {
     let order = {
 
         id: billingDraftId,
+        cashMemoNumber: billingDraftId,
         recordId: "BILLREC-" + billingDraftId.replace(/\//g,"-"),
 
         type,
@@ -4969,15 +4971,8 @@ async function clearOrderManagement() {
     }
 
     const recordsToClear = dedupeOrders(orders);
-    const hasClearableItems = recordsToClear.some(order =>
-        (order.items || []).some(item => ["completed", "denied"].includes(String(item.status || "").toLowerCase()))
-    );
-    if (!hasClearableItems) {
-        alert("There are no completed stock movements or denied items to clear. Approved and Pending items remain in Order Management.");
-        return;
-    }
     const confirmed = confirm(
-        `Clear only Completed (stocked out or stocked in) and Denied items from Order Management? Approved and Pending items will keep their original order ID. Order History will remain.`
+        `Clear Completed (stocked out or stocked in) and Denied items from Order Management? Pending and Approved items will remain, receive the next unique ID in their own order type, and keep any original cash memo number. Existing Order History will remain.`
     );
     if (!confirmed) return;
 
@@ -4997,7 +4992,7 @@ async function clearOrderManagement() {
         result.remainingOrders.forEach(order => {
             if (isStaffOrder(order)) {
                 const staffRecord = staffOrderHistory.find(item => orderRecordKey(item) === orderRecordKey(order));
-                if (staffRecord) staffOrderHistory = upsertOrder(staffOrderHistory, {...staffRecord, id:order.id});
+                if (staffRecord) staffOrderHistory = upsertOrder(staffOrderHistory, {...order});
             }
         });
         renderManagement();
@@ -5007,7 +5002,7 @@ async function clearOrderManagement() {
         updateDashboard();
         renderOrderHistory();
         renderStaffOrderHistory();
-        alert(`Cleared ${cleared.length} completed or denied order/return record(s). ${orders.length} record(s) with Approved or Pending items remain with their original IDs. Cleared items remain in Order History.`);
+        alert(`Cleared ${cleared.length} completed or denied order/return record(s). ${orders.length} record(s) with Approved or Pending items remain under the next IDs for their order types. Cleared items remain in Order History.`);
     } catch (error) {
         console.error("Could not clear Order Management:", error);
         const partialCleared = Array.isArray(error.clearedOrders) ? error.clearedOrders : [];
@@ -5023,7 +5018,7 @@ async function clearOrderManagement() {
             partialRemaining.forEach(order => {
                 if (isStaffOrder(order)) {
                     const staffRecord = staffOrderHistory.find(item => String(orderRecordKey(item)) === String(orderRecordKey(order)));
-                    if (staffRecord) staffOrderHistory = upsertOrder(staffOrderHistory, {...staffRecord, id:order.id});
+                    if (staffRecord) staffOrderHistory = upsertOrder(staffOrderHistory, {...order});
                 }
             });
             renderManagement();
@@ -7136,7 +7131,7 @@ function reportGroupOrders(rows){
     for(const e of rows){
         const isReturn=e.reportSaleSource==="Customer Return";
         if(e.reportSaleLocation!=="GODOWN" || !["Billings","Customer Order","Customer Return"].includes(e.reportSaleSource) || e.status!=="Completed" || e.movement!==(isReturn?"Stock IN":"Stock OUT"))continue;
-        const key=JSON.stringify([e.reportSaleDate,e.orderRecordId||e.orderId]);
+        const key=JSON.stringify([e.reportSaleDate,e.orderRecordId||e.orderId,e.orderId||""]);
         if(!groups.has(key))groups.set(key,{day:e.reportSaleDate,id:e.orderId||"—",source:e.reportSaleSource,customer:e.reportSaleSource==="Billings"?(e.customer||"—"):isReturn?"GODOWN (Return)":"GODOWN",isReturn,items:0,paise:0,missing:0,at:0});
         const row=groups.get(key);
         row.items++;
@@ -7211,33 +7206,49 @@ async function loadSalesReport(force=false){
     const start=year+"-"+month+"-01",end=month==="12"?(Number(year)+1)+"-01-01":year+"-"+String(Number(month)+1).padStart(2,"0")+"-01";
     const monthPromise=reportCached("month:"+start,()=>window.firebaseData.getSalesReportRows(start,end),force);
     const dailyPromise=day>=start&&day<end?monthPromise.then(rows=>rows.filter(r=>r.reportSaleDate===day)):reportCached("day:"+day,()=>window.firebaseData.getSalesReportRows(day,nextReportDay(day)),force);
-    try{
-        const [stock,monthRows,dayRows,yearTotal,shopMonth,shopYear]=await Promise.all([
-            reportCached("stock",()=>window.firebaseData.getAllProductStocks().then(reportStockTotals),force),
-            monthPromise,dailyPromise,
-            reportCached("year:"+year,()=>window.firebaseData.getYearlySalesReport(year),force),
-            reportCached("shopmonth:"+start,()=>window.firebaseData.getShopValueReport(start,end),force),
-            reportCached("shopyear:"+year,()=>window.firebaseData.getShopValueReport(year+"-01-01",(Number(year)+1)+"-01-01"),force)
-        ]);
-        if(!valid())return;
-        const daily=reportGroupOrders(dayRows),monthly=reportMonthlyRows(reportGroupOrders(monthRows)),dt=reportTotals(daily),mt=reportTotals(monthly);
-        document.getElementById("reportStockValue").textContent=reportAmountLabel(stock.paise,stock.missing);
-        document.getElementById("reportStockDetail").textContent=stock.missing?stock.missing+" stocked product(s) have no price.":"Current stock × saved price";
-        setReportAmount("reportDailyValue",dt.paise,dt.missing);
-        setReportAmount("reportMonthlyValue",mt.paise,mt.missing);
-        setReportAmount("reportYearlyValue",yearTotal.paise,yearTotal.missing);
-        setReportAmount("reportMonthlyShopValue",shopMonth.paise,shopMonth.missing);
-        setReportAmount("reportYearlyShopValue",shopYear.paise,shopYear.missing);
-        document.getElementById("reportDailyRows").innerHTML=daily.map(r=>`<tr${r.isReturn?' class="report-return-row"':""}><td>${escapeHTML(r.id)}</td><td>${escapeHTML(r.customer)}</td><td>${r.items}</td><td>${escapeHTML(r.missing===r.items?"Price missing":reportAmountLabel(r.paise,r.missing))}</td></tr>`).join("")||'<tr><td colspan="4">No recorded GODOWN sales or returns for this day.</td></tr>';
-        setReportAmount("reportDailyTotal",dt.paise,dt.missing);
-        document.getElementById("reportMonthlyRows").innerHTML=monthly.map(r=>`<tr><td>${reportDateLabel(r.day)}</td><td>${r.count}</td><td>${escapeHTML(reportAmountLabel(r.salesPaise,r.salesMissing))}</td><td class="${r.returnCount?"report-negative":""}">${escapeHTML(reportAmountLabel(r.returnPaise,r.returnMissing))}</td><td class="${r.paise<0?"report-negative":""}">${escapeHTML(reportAmountLabel(r.paise,r.missing))}</td></tr>`).join("")||'<tr><td colspan="5">No recorded GODOWN sales or returns for this month.</td></tr>' ;
-        document.getElementById("reportMonthlyCount").textContent=monthly.reduce((sum,r)=>sum+r.count,0);
-        document.getElementById("reportMonthlySalesTotal").textContent=reportAmountLabel(monthly.reduce((sum,r)=>sum+r.salesPaise,0),monthly.reduce((sum,r)=>sum+r.salesMissing,0));
-        document.getElementById("reportMonthlyReturnTotal").textContent=reportAmountLabel(monthly.reduce((sum,r)=>sum+r.returnPaise,0),monthly.reduce((sum,r)=>sum+r.returnMissing,0));
-        setReportAmount("reportMonthlyTotal",mt.paise,mt.missing);
-        document.getElementById("reportStatus").textContent=(dt.missing||mt.missing||yearTotal.missing||shopMonth.missing||shopYear.missing?"Partial totals: some completed items have no recorded price. ":"")+"Loaded "+new Date().toLocaleTimeString("en-IN")+" · Refresh to check for new sales and returns.";
-        await prepareSalesReportFiles({day,daily,dt},valid);
-    }catch(error){if(valid()){document.getElementById("reportStatus").textContent="Report could not load. Check Firebase permissions/connection and press Refresh.";console.error("Sales report:",error);}}
+    const problems=[],missingAmounts=[],fallbacks=[];
+    const describe=(error)=>String(error?.code||error?.message||"unknown error").replace(/^firestore\//,"");
+    const update=async(label,promise,render)=>{
+        try{const data=await promise;if(valid())await render(data);}
+        catch(error){if(valid()){problems.push(label+": "+describe(error));console.error("Report "+label,error);}}
+    };
+    const displayAmount=(id,data,label)=>{
+        setReportAmount(id,data.paise,data.missing);
+        if(data.missing)missingAmounts.push(label);
+        if(data.fallback)fallbacks.push(label);
+    };
+    await Promise.all([
+        update("Stock value",reportCached("stock",()=>window.firebaseData.getAllProductStocks().then(reportStockTotals),force),stock=>{
+            displayAmount("reportStockValue",stock,"Stock");
+            document.getElementById("reportStockDetail").textContent=stock.missing?stock.missing+" stocked product(s) have no price.":"Current stock × saved price";
+        }),
+        update("Daily sales",dailyPromise,dayRows=>{
+            const daily=reportGroupOrders(dayRows),dt=reportTotals(daily);
+            displayAmount("reportDailyValue",dt,"Daily sales");
+            setReportAmount("reportDailyTotal",dt.paise,dt.missing);
+            document.getElementById("reportDailyRows").innerHTML=daily.map(r=>`<tr${r.isReturn?' class="report-return-row"':""}><td>${escapeHTML(r.id)}</td><td>${escapeHTML(r.customer)}</td><td>${r.items}</td><td>${escapeHTML(r.missing===r.items?"Price missing":reportAmountLabel(r.paise,r.missing))}</td></tr>`).join("")||'<tr><td colspan="4">No recorded GODOWN sales or returns for this day.</td></tr>';
+            // Prepare files independently of the monthly/yearly database queries.
+            return prepareSalesReportFiles({day,daily,dt},valid);
+        }),
+        update("Monthly sales",monthPromise,monthRows=>{
+            const monthly=reportMonthlyRows(reportGroupOrders(monthRows)),mt=reportTotals(monthly);
+            displayAmount("reportMonthlyValue",mt,"Monthly sales");
+            document.getElementById("reportMonthlyRows").innerHTML=monthly.map(r=>`<tr><td>${reportDateLabel(r.day)}</td><td>${r.count}</td><td>${escapeHTML(reportAmountLabel(r.salesPaise,r.salesMissing))}</td><td class="${r.returnCount?"report-negative":""}">${escapeHTML(reportAmountLabel(r.returnPaise,r.returnMissing))}</td><td class="${r.paise<0?"report-negative":""}">${escapeHTML(reportAmountLabel(r.paise,r.missing))}</td></tr>`).join("")||'<tr><td colspan="5">No recorded GODOWN sales or returns for this month.</td></tr>';
+            document.getElementById("reportMonthlyCount").textContent=monthly.reduce((sum,r)=>sum+r.count,0);
+            document.getElementById("reportMonthlySalesTotal").textContent=reportAmountLabel(monthly.reduce((sum,r)=>sum+r.salesPaise,0),monthly.reduce((sum,r)=>sum+r.salesMissing,0));
+            document.getElementById("reportMonthlyReturnTotal").textContent=reportAmountLabel(monthly.reduce((sum,r)=>sum+r.returnPaise,0),monthly.reduce((sum,r)=>sum+r.returnMissing,0));
+            setReportAmount("reportMonthlyTotal",mt.paise,mt.missing);
+        }),
+        update("Yearly sales",reportCached("year:"+year,()=>window.firebaseData.getYearlySalesReport(year),force),data=>displayAmount("reportYearlyValue",data,"Yearly sales")),
+        update("Monthly shop value",reportCached("shopmonth:"+start,()=>window.firebaseData.getShopValueReport(start,end),force),data=>displayAmount("reportMonthlyShopValue",data,"Monthly shop value")),
+        update("Yearly shop value",reportCached("shopyear:"+year,()=>window.firebaseData.getShopValueReport(year+"-01-01",(Number(year)+1)+"-01-01"),force),data=>displayAmount("reportYearlyShopValue",data,"Yearly shop value"))
+    ]);
+    if(valid()){
+        if(!document.getElementById("reportDailyRows").innerHTML)document.getElementById("reportDailyRows").innerHTML='<tr><td colspan="4">Daily sales could not load. Press Refresh.</td></tr>';
+        if(!document.getElementById("reportMonthlyRows").innerHTML)document.getElementById("reportMonthlyRows").innerHTML='<tr><td colspan="5">Monthly sales could not load. Press Refresh.</td></tr>';
+        document.getElementById("reportStatus").textContent=(problems.length?"Some report sections could not load: "+problems.join(" · ")+". Press Refresh. ":"Loaded "+new Date().toLocaleTimeString("en-IN")+". ")+(missingAmounts.length?"Partial totals (missing prices): "+missingAmounts.join(", ")+". ":"")+(fallbacks.length?"Calculated "+fallbacks.join(", ")+" from recorded movements (additional reads). ":"")+"Refresh to check for new sales, returns and shop transfers.";
+    }
+
 }
 function salesReportWrap(ctx,text,max){
     const lines=[];let line="";
@@ -7537,6 +7548,28 @@ window.firebaseSignOut = async () => {
   if (auth.currentUser) clearSavedActivity(auth.currentUser.uid);
   return signOut(auth);
 };
+async function getReportRangeTotal(dateField,amountField,missingField,start,end){
+  if(!canAccessReport()||auth.currentUser?.uid!==signedInIdentity.uid)throw new Error("Admin only");
+  const q=query(collection(db,"stockMovementHistory"),where(dateField,">=",start),where(dateField,"<",end),orderBy(dateField));
+  try{
+    const data=(await getAggregateFromServer(q,{paise:sum(amountField),missing:sum(missingField)})).data();
+    return {paise:Number(data.paise)||0,missing:Number(data.missing)||0};
+  }catch(error){
+    // Composite aggregation indexes are not always available on an existing
+    // Firebase project. Recover from a failed aggregate with the ordinary
+    // single-date-field query instead of making the entire Report blank.
+    if(error.code==="permission-denied"||error.code==="resource-exhausted")throw error;
+    console.warn("Report aggregation fallback:",dateField,error.code||error.message);
+    const snapshot=await getDocs(q);
+    const total=snapshot.docs.reduce((out,d)=>{
+      const row=d.data(),amount=row[amountField],missing=row[missingField];
+      if(Number.isFinite(amount))out.paise+=amount;
+      out.missing+=Number.isFinite(missing)?missing:1;
+      return out;
+    },{paise:0,missing:0});
+    return {...total,fallback:true};
+  }
+}
 window.firebaseData = {
   setProduct: product => setDoc(doc(db, "products", product.id), product),
   setProductUnitPrice: (productId, unitPrice) => setDoc(doc(db, "products", productId), {id:productId, unitPrice}, {merge:true}),
@@ -7693,20 +7726,8 @@ window.firebaseData = {
     const snapshot=await getDocs(q);
     return snapshot.docs.map(d=>({...d.data(),docId:d.id}));
   },
-  getYearlySalesReport: async year => {
-    if(!canAccessReport()||auth.currentUser?.uid!==signedInIdentity.uid)throw new Error("Admin only");
-    const start=String(year)+"-01-01",end=String(Number(year)+1)+"-01-01";
-    const q=query(collection(db,"stockMovementHistory"),where("reportSaleDate",">=",start),where("reportSaleDate","<",end));
-    const snapshot=await getAggregateFromServer(q,{paise:sum("reportSaleAmountPaise"),missing:sum("reportSaleMissing")});
-    const data=snapshot.data();
-    return {paise:Number(data.paise)||0,missing:Number(data.missing)||0};
-  },
-  getShopValueReport: async (start,end) => {
-    if(!canAccessReport()||auth.currentUser?.uid!==signedInIdentity.uid)throw new Error("Admin only");
-    const q=query(collection(db,"stockMovementHistory"),where("reportShopDate",">=",start),where("reportShopDate","<",end));
-    const data=(await getAggregateFromServer(q,{paise:sum("reportShopAmountPaise"),missing:sum("reportShopMissing")})).data();
-    return {paise:Number(data.paise)||0,missing:Number(data.missing)||0};
-  },
+  getYearlySalesReport: year => getReportRangeTotal("reportSaleDate","reportSaleAmountPaise","reportSaleMissing",String(year)+"-01-01",String(Number(year)+1)+"-01-01"),
+  getShopValueReport: (start,end) => getReportRangeTotal("reportShopDate","reportShopAmountPaise","reportShopMissing",start,end),
   getStockSummary: async () => {
     const snapshot = await getAggregateFromServer(collection(db, "products"), {
       productCount:count(),
@@ -7750,6 +7771,7 @@ window.firebaseData = {
     const historyEvent = {
       id: eventId,
       orderId: orderData.id || orderId,
+      ...(orderData.orderSource==="billing"?{cashMemoNumber:orderData.cashMemoNumber||orderData.id}:{}),
       orderRecordId: orderId,
       movement: "Stock OUT",
       status: "Completed",
@@ -8236,52 +8258,58 @@ window.firebaseData = {
   },
   clearOrdersAndAdvanceSequence: async ordersToMove => {
     if(betaResetActive)throw new Error("Beta reset in progress.");
-    const clearedOrders = [];
-    const remainingOrders = [];
-    const processedOrderIds = [];
-    const clearRunId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-    try {
-      for (let start = 0; start < ordersToMove.length; start += 20) {
-        const chunk = ordersToMove.slice(start, start + 20);
-        const batch = writeBatch(db);
-        const chunkClearedOrders = [];
-        const chunkRemainingOrders = [];
-        const chunkProcessedIds = [];
-        chunk.forEach(order => {
-          const recordId = order.docId || order.recordId || order.id;
-          const retainedItems = (order.items || []).filter(item => !["completed", "denied"].includes(String(item.status || "").toLowerCase()));
-          const clearedItems = (order.items || []).filter(item => ["completed", "denied"].includes(String(item.status || "").toLowerCase()));
-          if (clearedItems.length) {
-            const historyId = retainedItems.length ? `${recordId}-CLR-${clearRunId}` : recordId;
-            const historyOrder = {...order, recordId, docId:historyId, items:clearedItems};
-            delete historyOrder.docId;
-            batch.set(doc(db, "orderHistory", historyId), historyOrder);
-            chunkClearedOrders.push({...historyOrder, docId:historyId});
+    if(!["admin","coadmin"].includes(role)||auth.currentUser?.uid!==signedInIdentity.uid)throw new Error("Only Admin and Co-Admin can clear orders.");
+    const clearedOrders=[],remainingOrders=[],processedOrderIds=[];
+    const clearRunId=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,7),day=reportDayKey();
+    const settingsRef=doc(db,"appSettings","history");
+    try{
+      for(const expected of ordersToMove){
+        const recordId=String(expected.docId||expected.recordId||expected.id);
+        const ref=doc(db,"orders",recordId);
+        const result=await runTransaction(db,async tx=>{
+          const [snap,settingsSnap]=await Promise.all([tx.get(ref),tx.get(settingsRef)]);
+          if(!snap.exists())return {};
+          const order=snap.data(),settings=settingsSnap.exists()?settingsSnap.data():{};
+          if(["running","incomplete"].includes(settings.betaReset2027State))throw new Error("Beta reset in progress.");
+          // Another device may already have moved this request. Do not move it twice.
+          if(String(order.id)!==String(expected.id))return {remaining:{...order,docId:recordId}};
+          const terminal=item=>["completed","denied"].includes(String(item.status||"").toLowerCase());
+          const retained=(order.items||[]).filter(item=>!terminal(item));
+          const cleared=(order.items||[]).filter(terminal);
+          const invoice=order.orderSource==="billing"?{cashMemoNumber:order.cashMemoNumber||order.id}:{};
+          let history=null,remaining=null;
+          if(cleared.length){
+            const historyId=retained.length?recordId+"-CLR-"+clearRunId:recordId;
+            history={...order,...invoice,recordId,items:cleared};
+            delete history.docId;
+            tx.set(doc(db,"orderHistory",historyId),history);
+            // A partial staff order has two independent history records so the
+            // completed items retain their original IDs on future edits.
+            if(isStaffOrder(order)&&retained.length){
+              tx.set(doc(db,"staffOrderHistory",historyId),{...history,recordId:historyId,originalRecordId:recordId});
+            }
+            history={...history,docId:historyId};
           }
-          if (retainedItems.length) {
-            const updatedRemaining = {
-              ...order,
-              id:order.id,
-              items:retainedItems
-            };
-            batch.set(doc(db, "orders", recordId), updatedRemaining);
-            if (isStaffOrder(order)) batch.set(doc(db, "staffOrderHistory", recordId), {...order, id:updatedRemaining.id});
-            chunkRemainingOrders.push({...updatedRemaining, docId:recordId});
-          } else {
-            batch.delete(doc(db, "orders", recordId));
+          if(retained.length){
+            const allocated=allocateUniqueRequestId(settings,requestIdPrefix(order),day);
+            const next={...order,...invoice,recordId,id:allocated.id,items:retained};
+            delete next.docId;
+            tx.set(settingsRef,{orderIdCounters:allocated.counters},{merge:true});
+            tx.set(ref,next);
+            if(isStaffOrder(order))tx.set(doc(db,"staffOrderHistory",recordId),next);
+            remaining={...next,docId:recordId};
+          }else{
+            tx.delete(ref);
           }
-          chunkProcessedIds.push(String(recordId));
+          return {history,remaining};
         });
-        await batch.commit();
-        clearedOrders.push(...chunkClearedOrders);
-        remainingOrders.push(...chunkRemainingOrders);
-        processedOrderIds.push(...chunkProcessedIds);
+        if(result.history)clearedOrders.push(result.history);
+        if(result.remaining)remainingOrders.push(result.remaining);
+        processedOrderIds.push(recordId);
       }
-      return {clearedOrders, remainingOrders};
-    } catch (error) {
-      error.clearedOrders = clearedOrders;
-      error.remainingOrders = remainingOrders;
-      error.processedOrderIds = processedOrderIds;
+      return {clearedOrders,remainingOrders};
+    }catch(error){
+      error.clearedOrders=clearedOrders;error.remainingOrders=remainingOrders;error.processedOrderIds=processedOrderIds;
       throw error;
     }
   },
