@@ -1718,6 +1718,40 @@ td.management-current-stock { font-weight:400; }
     #stockApp main :is(#management,#customerManagement) .table-wrap[data-category-key] th:nth-child(10) { width:100px; }
 }
 
+/* Admin report and Stock Record Save text only. */
+#stockApp main #report .report-return-row td, #stockApp main #report .report-negative { color:#b91c1c; font-weight:700; }
+#stockApp main #report .report-table tbody tr.report-return-row { background:#fff1f1; }
+#stockApp main #report .report-table tbody tr.report-return-row:hover { background:#fee2e2; }
+#stockApp main #inventory .unit-price-editor button[id^="saveUnitPrice-"] { color:#ffeb55; }
+#stockApp main #report .report-filters { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+#stockApp main #report .report-notice { padding:8px 10px; border:1px solid #b6c8e4; border-radius:6px; background:#e4edfb; margin:0 0 10px; color:#172554; }
+#stockApp main #report .report-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:0 0 10px; }
+#stockApp main #report .report-metric { background:white; border:1px solid #c7d1df; border-radius:7px; overflow:hidden; min-width:0; }
+#stockApp main #report .report-metric h3 { margin:0; padding:7px 9px; background:#e0e7f1; font-size:13px; }
+#stockApp main #report .report-metric strong { display:block; font-size:20px; color:#172554; padding:8px 9px; overflow-wrap:anywhere; }
+#stockApp main #report .report-metric strong.report-negative { color:#b91c1c; }
+#stockApp main #report .report-metric small { display:block; padding:0 9px 7px; color:#6b4b14; }
+#stockApp main #report .report-metric small:empty { display:none; }
+#stockApp main #report #reportStatus { margin-bottom:10px; }
+#stockApp main #report .report-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:8px; }
+#stockApp main #report .report-heading h3 { margin:0; }
+#stockApp main #report .report-actions { display:flex; gap:7px; flex-wrap:wrap; }
+#stockApp main #report .report-menu { position:relative; }
+#stockApp main #report .report-menu summary { cursor:pointer; list-style:none; font-weight:600; border:1px solid #91a2b6; border-radius:6px; padding:6px 9px; background:#fff; color:#172554; }
+#stockApp main #report .report-menu summary::-webkit-details-marker { display:none; }
+#stockApp main #report .report-send-menu summary { background:#14643a; color:#fff; }
+#stockApp main #report .report-menu > div { position:absolute; right:0; top:calc(100% + 4px); min-width:145px; z-index:20; background:#fff; border:1px solid #c7d1df; border-radius:6px; box-shadow:0 2px 8px #0002; padding:5px; }
+#stockApp main #report .report-menu button { display:block; width:100%; margin:3px 0; text-align:left; }
+#stockApp main #report .report-table { width:100%; min-width:0; table-layout:fixed; }
+#stockApp main #report .report-table th, #stockApp main #report .report-table td { overflow-wrap:anywhere; white-space:normal; }
+#stockApp main #report .report-table th:last-child, #stockApp main #report .report-table td:last-child { text-align:right; }
+#stockApp main #report .report-table th:nth-last-child(2), #stockApp main #report .report-table td:nth-last-child(2) { text-align:center; }
+#stockApp main #report .report-table:has(#reportMonthlyRows) :is(th,td):nth-child(n+3) { text-align:right; }
+#stockApp main #report .report-table tfoot th { background:#dfebfb; font-weight:700; }
+#stockApp main #report #reportFileStatus a,#stockApp main #report #reportFileStatus button { margin:6px 7px 0 0; display:inline-block; }
+@media (max-width:900px) { #stockApp main #report .report-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:520px) { #stockApp main #report .report-filters { display:grid; grid-template-columns:auto minmax(0,1fr); } #stockApp main #report .report-table { min-width:480px; } #stockApp main #report .report-metric strong { font-size:17px; } }
+
 </style>
 </head>
 
@@ -1797,6 +1831,8 @@ td.management-current-stock { font-weight:400; }
         📦 Order History
     </button>
 
+    <button data-roles="admin" data-admin-only="true" style="display:none" onclick="showPage('report',this)">📊 Report</button>
+
     <button data-roles="staff" onclick="showPage('staffhistory',this)">
         🧾 Order History
     </button>
@@ -1810,6 +1846,18 @@ td.management-current-stock { font-weight:400; }
 <section id="dashboard" class="page active">
 
 <h2>Dashboard</h2>
+<div class="card" id="betaResetPanel" data-admin-only="true" hidden style="border:1px solid #da9c9d">
+    <h3 style="color:#991b1b">One-time 2027 Beta Reset</h3>
+    <p class="small">Clear ALL beta orders, returns, reports and history through 1 January 2027, for all accounts. Keep current stock quantities, prices, products and users unchanged. Restart all six ID counters at 01. Sign out all other devices before continuing.</p>
+    <button type="button" id="betaPreviewButton" onclick="previewBetaReset()">Preview beta reset</button>
+    <p id="betaResetStatus" class="small" role="status" aria-live="polite"></p>
+    <div id="betaConfirmArea" hidden>
+      <p class="small" style="color:#991b1b">Permanent deletion. Review the counts above and confirm that no real transactions have been entered. Type RESET BETA to continue.</p>
+      <input id="betaResetConfirm" placeholder="RESET BETA" autocomplete="off" oninput="updateBetaResetPanel()">
+      <button type="button" class="red" id="betaExecuteButton" onclick="executeBetaReset()" disabled>Clear beta data &amp; restart IDs</button>
+    </div>
+</div>
+
 
 <div class="stats">
 
@@ -2089,6 +2137,10 @@ td.management-current-stock { font-weight:400; }
     <h3>Customer Information</h3>
 
     <input type="hidden" id="billingType" value="Customer Order">
+    <label for="billingLocation" style="display:block;margin-bottom:4px">Order From</label>
+    <select id="billingLocation" class="full-width" required onchange="cashMemoDraft=null;closeCashMemo();updateBillingSubmitButton();saveUserOrderDraft()" style="margin-bottom:10px">
+        <option value="">Select Order From</option><option value="SHOP">SHOP</option><option value="GODOWN">GODOWN</option>
+    </select>
     <div id="billingCustomerField">
         <label>Customer Name</label>
 
@@ -2165,8 +2217,10 @@ td.management-current-stock { font-weight:400; }
             <option value="Customer Return">Customer Return</option>
         </select>
         <div id="returnCustomerField" style="display:none;margin-top:15px">
-            <label for="returnCustomerName">Customer Name</label>
-            <input id="returnCustomerName" class="full-width" placeholder="Enter customer name" oninput="saveUserOrderDraft()">
+            <label for="returnCustomerName">Return From</label>
+            <select id="returnCustomerName" class="full-width" onchange="updateReturnSubmitButton();saveUserOrderDraft()">
+                <option value="">Select Return From</option><option value="SHOP">SHOP</option><option value="GODOWN">GODOWN</option>
+            </select>
         </div>
     </div>
     <div class="card">
@@ -2287,6 +2341,47 @@ td.management-current-stock { font-weight:400; }
         <button id="staffHistoryFull" type="button" onclick="loadFullStaffHistory()">Full / legacy history</button>
     </div>
 
+</section>
+
+<!-- ADMIN REPORT -->
+<section id="report" class="page" data-admin-only="true" style="display:none">
+    <h2>Report</h2>
+    <div class="card report-filters">
+        <label for="reportDay">Day</label><input id="reportDay" type="date" onchange="loadSalesReport()">
+        <label for="reportMonth">Month</label><select id="reportMonth" onchange="loadSalesReport()"></select>
+        <label for="reportYear">Year</label><select id="reportYear" onchange="loadSalesReport()"></select>
+        <button type="button" onclick="loadSalesReport(true)">Refresh</button>
+    </div>
+    <div class="report-notice">Sales: GODOWN Customer Orders + Billings − Customer Returns. Value Sent to Shop: completed Shop Orders from all accounts. Completed Stock OUT / IN only.</div>
+    <div class="report-summary">
+        <div class="report-metric"><h3>Total Stock Value</h3><strong id="reportStockValue">—</strong><small id="reportStockDetail"></small></div>
+        <div class="report-metric"><h3>Daily Sales</h3><strong id="reportDailyValue">—</strong></div>
+        <div class="report-metric"><h3>Monthly Sales</h3><strong id="reportMonthlyValue">—</strong></div>
+        <div class="report-metric"><h3>Yearly Sales</h3><strong id="reportYearlyValue">—</strong></div>
+        <div class="report-metric"><h3>Monthly Total Value Sent to Shop</h3><strong id="reportMonthlyShopValue">—</strong></div>
+        <div class="report-metric"><h3>Yearly Total Value Sent to Shop</h3><strong id="reportYearlyShopValue">—</strong></div>
+    </div>
+    <div class="small" id="reportStatus" role="status" aria-live="polite"></div>
+    <div class="card">
+        <div class="report-heading"><h3>Daily Customer Orders</h3>
+            <div class="report-actions">
+                <details class="report-menu"><summary>Download ▾</summary><div>
+                    <button type="button" data-report-export onclick="salesReportFileAction('save','png')" disabled>Picture (PNG)</button>
+                    <button type="button" data-report-export onclick="salesReportFileAction('save','pdf')" disabled>PDF</button>
+                </div></details>
+                <details class="report-menu report-send-menu"><summary>Send to WhatsApp ▾</summary><div>
+                    <button type="button" data-report-export onclick="salesReportFileAction('send','png')" disabled>Picture (Copy)</button>
+                    <button type="button" data-report-export onclick="salesReportFileAction('send','pdf')" disabled>PDF (Download)</button>
+                </div></details>
+            </div>
+        </div>
+        <div class="table-wrap"><table class="report-table"><thead><tr><th>Order ID</th><th>Customer / Order From</th><th>Items</th><th>Amount (₹)</th></tr></thead><tbody id="reportDailyRows"></tbody><tfoot><tr><th colspan="3">Net Total</th><th id="reportDailyTotal">—</th></tr></tfoot></table></div>
+        <div id="reportFileStatus" class="small" role="status" aria-live="polite"></div>
+    </div>
+    <div class="card"><h3>Monthly Sales</h3>
+        <div class="table-wrap"><table class="report-table"><thead><tr><th>Date</th><th>Orders</th><th>Sales (₹)</th><th>Returns (₹)</th><th>Net Amount (₹)</th></tr></thead><tbody id="reportMonthlyRows"></tbody><tfoot><tr><th>Monthly Total</th><th id="reportMonthlyCount">—</th><th id="reportMonthlySalesTotal">—</th><th id="reportMonthlyReturnTotal" class="report-negative">—</th><th id="reportMonthlyTotal">—</th></tr></tfoot></table></div>
+    </div>
+    <p class="small">Sales amounts are recorded selling values less GODOWN customer returns, not payment receipts. Returns use the saved product price at Stock IN. Reports include eligible transactions completed after this reporting update; older sales without stored price or location are not reconstructed. Missing prices are flagged, not counted as zero.</p>
 </section>
 
 </main>
@@ -2572,6 +2667,8 @@ let popularityTotalsReady = false;
 let popularityMigrationPromise = null;
 let cart = [];
 let billingCart = [];
+let billingDraftId = "";
+let billingIdReservation = null;
 let billingQuantityDrafts = new Map();
 let billingSubmittedAndLocked = false;
 let billingSubmissionInProgress = false;
@@ -2629,6 +2726,8 @@ function saveUserOrderDraft() {
         const draft = {
             orderType: document.getElementById("orderType")?.value || "Shop Order",
             customerName: document.getElementById("customerName")?.value || "",
+            billingDraftId,
+            billingLocation: document.getElementById("billingLocation")?.value || "",
             billingCustomerName: document.getElementById("billingCustomerName")?.value || "",
             billingCustomerAddress: document.getElementById("billingCustomerAddress")?.value || "",
             billingCustomerContact: document.getElementById("billingCustomerContact")?.value || "",
@@ -2637,6 +2736,7 @@ function saveUserOrderDraft() {
             returnCustomerName: document.getElementById("returnCustomerName")?.value || "",
             cart: cart.map(item => ({id:item.id, name:item.name, category:item.category, qty:item.qty, note:item.note || ""})),
             returnCart: returnCart.map(item => ({id:item.id, name:item.name, category:item.category, qty:item.qty, note:item.note || ""})),
+            workspaceEpoch:betaResetAt,
             savedAt:Date.now()
         };
         localStorage.setItem(key, JSON.stringify(draft));
@@ -2668,20 +2768,26 @@ function restoreDraftItems(items) {
 function restoreUserOrderDraft() {
     const key = userDraftStorageKey();
     if (!key) return;
-    cart = []; returnCart = []; billingCart = [];
+    cart = []; returnCart = []; billingCart = []; billingDraftId = "";
     cashMemoDraft = null;
     billingQuantityDrafts.clear();
     billingSubmittedAndLocked = false;
     billingSubmissionInProgress = false;
     document.getElementById("orderType").value = "Shop Order";
     document.getElementById("returnType").value = "Shop Return";
-    ["customerName","returnCustomerName","billingCustomerName","billingCustomerAddress","billingCustomerContact"].forEach(id=>document.getElementById(id).value="");
+    ["customerName","returnCustomerName","billingLocation","billingCustomerName","billingCustomerAddress","billingCustomerContact"].forEach(id=>document.getElementById(id).value="");
     try {
-        const draft = JSON.parse(localStorage.getItem(key) || "null");
+        let draft = JSON.parse(localStorage.getItem(key) || "null");
+        if(draft&&betaResetAt>0&&Number(draft.workspaceEpoch||0)!==betaResetAt){localStorage.removeItem(key);draft=null;}
         if (draft && typeof draft === "object") {
             cart = restoreDraftItems(draft.cart);
             returnCart = restoreDraftItems(draft.returnCart);
-            if (canAccessBilling()) billingCart = restoreDraftItems(draft.billingCart);
+            if (canAccessBilling()) {
+                billingCart = restoreDraftItems(draft.billingCart);
+                billingDraftId = billingCart.length && isUniqueBillingOrderId(draft.billingDraftId) ? draft.billingDraftId : "";
+                const savedLocation=String(draft.billingLocation || "").trim().toUpperCase();
+                document.getElementById("billingLocation").value=isValidOrderFrom(savedLocation)?savedLocation:"";
+            }
             const legacyBilling = canAccessBilling() && !Array.isArray(draft.billingCart) && draft.orderType === "Customer Order" && cart.length > 0;
             if (legacyBilling) {
                 billingCart = cart; cart = [];
@@ -2699,11 +2805,12 @@ function restoreUserOrderDraft() {
                 }
             }
             if (["Shop Return","Customer Return"].includes(draft.returnType)) document.getElementById("returnType").value = draft.returnType;
-            document.getElementById("returnCustomerName").value = String(draft.returnCustomerName || "");
+            const savedReturnFrom=String(draft.returnCustomerName || "").trim().toUpperCase();
+            document.getElementById("returnCustomerName").value=isValidOrderFrom(savedReturnFrom)?savedReturnFrom:"";
         }
     } catch (error) {
         console.warn("Could not restore this device's order draft:", error);
-        cart = []; returnCart = []; billingCart = [];
+        cart = []; returnCart = []; billingCart = []; billingDraftId = "";
     }
     toggleCustomer(); toggleReturnCustomer();
     renderCart(); renderReturnCart(); renderBillingCart();
@@ -2790,6 +2897,7 @@ function changeRole(assignedRole) {
         btn.style.display = !allowed?.length || allowed.includes(role) ? "" : "none";
     });
 
+    updateBetaResetPanel();
     showPage("dashboard",
         document.querySelector(".sidebar button"));
 
@@ -2807,6 +2915,10 @@ function showPage(id, button) {
 
     const previousPageId = document.querySelector(".page.active")?.id;
 
+    if (id === "report" && !canAccessReport()) {
+        alert("Only Admin can access Report.");
+        return;
+    }
     if (id === "billing" && !canAccessBilling()) {
         alert("Only Admin and Co-Admin can access Billings.");
         return;
@@ -2863,6 +2975,7 @@ if (previousPageId && previousPageId !== id) resetPageSearch(previousPageId);
     if (id === "staffhistory") renderStaffOrderHistory();
     if (id === "order") { renderCart(); searchProducts(); }
     if (id === "billing") { renderBillingCart(); searchBillingProducts(); }
+    if (id === "report") loadSalesReport();
     if (id === "returns") searchReturnProducts();
     if (id === "dashboard") updateDashboard();
 
@@ -2873,7 +2986,10 @@ if (previousPageId && previousPageId !== id) resetPageSearch(previousPageId);
 }
 
 function resetPageSearch(pageId) {
-    if (pageId === "inventory") {
+    if (pageId === "report") {
+        ++reportLoadToken;reportFiles=null;clearReportFileLinks();
+        document.querySelectorAll("[data-report-export]").forEach(b=>b.disabled=true);
+    } else if (pageId === "inventory") {
         clearTimeout(inventoryFetchTimer);
         inventoryLoadToken++;
         stopInventoryLivePrices();
@@ -3141,6 +3257,7 @@ async function saveProductUnitPrice(productId) {
     try {
         if (!window.firebaseData?.setProductUnitPrice) throw new Error("Firebase is not ready.");
         await window.firebaseData.setProductUnitPrice(productId, unitPrice);
+        invalidateSalesReport();
         products = products.map(product => String(product.id) === String(productId) ? {...product, unitPrice} : product);
         cart = cart.map(item => String(item.id) === String(productId) ? {...item, unitPrice} : item);
         billingCart = billingCart.map(item => String(item.id) === String(productId) ? {...item, unitPrice} : item);
@@ -3389,6 +3506,7 @@ async function stockChange(id, type) {
 
     try {
         const updated = await window.firebaseData.adjustStock(id, qty, type);
+        invalidateSalesReport();
         updateCachedStock([updated]);
         stockCacheTimes.set(String(id), Date.now());
     } catch (error) {
@@ -3542,6 +3660,7 @@ async function updateInventoryFromFile() {
             normalizedInventory,
             progress => { status.textContent = progress; }
         );
+        invalidateSalesReport();
         products = (result.products || normalizedInventory).map(product => ({...product, stockReady:true}));
         const updatedProductsById = new Map(products.map(product => [String(product.id), product]));
         const refreshImportedItem = item => {
@@ -3724,16 +3843,42 @@ function formatOrderCycleDate(date = new Date()) {
     return `${day}/${month}/${year}`;
 }
 
-function formatRequestId(kind, type, sequence, cycleDate = activeOrderSequenceDate) {
-    const prefix = kind === "return"
-        ? (type === "Customer Return" ? "CUST-RET" : "SHOP-RET")
-        : type === "Customer Order" ? "CUST" : "SHOP";
-    const datePart = String(cycleDate || formatOrderCycleDate());
-    return `${prefix}-${datePart}-${String(sequence).padStart(3, "0")}`;
+function requestIdPrefix(order){
+    if(order.orderSource==="billing")return "MMO";
+    if(order.kind==="return")return order.type==="Customer Return"?"CSRT":"SHRT";
+    if(order.type==="Customer Order"){
+        const origin=String(order.customer||"").trim().toUpperCase();
+        if(origin==="SHOP")return "SHCS";
+        if(origin==="GODOWN")return "SHGD";
+        throw new Error("Select SHOP or GODOWN before submitting.");
+    }
+    if(order.type==="Shop Order")return "SH";
+    throw new Error("Unknown order type.");
 }
-window.stockAppFormatRequestId = formatRequestId;
-window.stockAppGetOrderSequenceDate = () => activeOrderSequenceDate || formatOrderCycleDate();
-
+function formatUniqueRequestId(prefix,day,seq){
+    if(!["SH","SHCS","SHGD","SHRT","CSRT","MMO"].includes(prefix)||!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isSafeInteger(seq)||seq<1)throw new Error("Invalid order number.");
+    return prefix+"-"+day.slice(8,10)+"-"+day.slice(5,7)+"/ "+day.slice(2,4)+"-"+String(seq).padStart(2,"0");
+}
+function allocateUniqueRequestId(settings,prefix,day){
+    const year=day.slice(0,4),counters=settings.orderIdCounters||{},yearCounters=counters[year]||{};
+    const next=yearCounters[prefix]??1;
+    if(!Number.isSafeInteger(next)||next<1||next>=Number.MAX_SAFE_INTEGER)throw new Error("Invalid saved order counter. Contact Admin.");
+    return {id:formatUniqueRequestId(prefix,day,next),counters:{...counters,[year]:{...yearCounters,[prefix]:next+1}}};
+}
+function isUniqueBillingOrderId(value){return /^MMO-\d{2}-\d{2}\/ \d{2}-\d{2,}$/.test(String(value||""));}
+async function ensureBillingDraftId(){
+    if(isUniqueBillingOrderId(billingDraftId))return billingDraftId;
+    if(billingIdReservation)return billingIdReservation;
+    const uid=signedInIdentity.uid,epoch=betaResetAt;
+    const reservation=(async()=>{
+        const id=await window.firebaseData.reserveBillingNumber();
+        if(!canAccessBilling()||signedInIdentity.uid!==uid||betaResetAt!==epoch||betaResetActive||!billingCart.length)return "";
+        if(!isUniqueBillingOrderId(id))throw new Error("Could not reserve a valid MMO number.");
+        billingDraftId=id;saveUserOrderDraft();return id;
+    })();
+    billingIdReservation=reservation;
+    try{return await reservation;}finally{if(billingIdReservation===reservation)billingIdReservation=null;}
+}
 
 function isProductAlreadyInCart(productId, requestKind = "order") {
     const targetCart = requestKind === "return" ? returnCart : cart;
@@ -4116,6 +4261,7 @@ function updateBillingSubmitButton() {
     const button = document.getElementById("submitBillingButton");
     if (!button) return;
     const customerOrder = true;
+    const locationReady = isValidOrderFrom(document.getElementById("billingLocation")?.value);
     const submitted = billingSubmittedAndLocked;
     const pricesReady = billingCart.every(item => item.unitPrice != null && Number.isFinite(Number(item.unitPrice)) && Number(item.unitPrice) >= 0);
     button.classList.toggle("green", submitted);
@@ -4126,13 +4272,14 @@ function updateBillingSubmitButton() {
         closeCashMemo();
     }
     const memoReady = customerOrder && cashMemoDraft && cashMemoDraft.signature === getCashMemoSignature();
-    button.disabled = !canAccessBilling() || !window.ordersDataReady || submitted || billingSubmissionInProgress || billingCart.length === 0 || billingCart.some(item => !item.stockReady) || !orderSequenceReady || (customerOrder && (!pricesReady || !memoReady));
+    button.disabled = !locationReady || !canAccessBilling() || !window.ordersDataReady || submitted || billingSubmissionInProgress || billingCart.length === 0 || billingCart.some(item => !item.stockReady) || !orderSequenceReady || (customerOrder && (!pricesReady || !memoReady));
 
     const status = document.getElementById("billingStatus");
     if (status) {
         const missing = billingCart.filter(item => item.unitPrice == null || !Number.isFinite(Number(item.unitPrice)) || Number(item.unitPrice) < 0);
         status.textContent = submitted ? "Billing confirmed." : !billingCart.length ? "" :
             !window.ordersDataReady || !orderSequenceReady || billingCart.some(item=>!item.stockReady) ? "Checking order and product data…" :
+            !locationReady ? "Select Order From: SHOP or GODOWN." :
             !document.getElementById("billingCustomerName").value.trim() ? "Enter the customer name." :
             missing.length ? "Set the Unit Price in Stock Record for: "+missing.map(item=>item.name+" ("+item.id+")").join(", ") :
             !memoReady ? "Generate the cash memo to enable Confirm Order." : "Cash memo ready. Confirm the order when finished.";
@@ -4141,7 +4288,7 @@ function updateBillingSubmitButton() {
     const memoButton = document.getElementById("generateCashMemoButton");
     if (memoButton) {
         memoButton.hidden = !customerOrder;
-        memoButton.disabled = !canAccessBilling() || !window.ordersDataReady || billingCart.some(item=>!item.stockReady) || billingCart.length === 0 || billingSubmissionInProgress || billingSubmittedAndLocked || !orderSequenceReady || !document.getElementById("billingCustomerName")?.value.trim() || !pricesReady;
+        memoButton.disabled = !locationReady || !canAccessBilling() || !window.ordersDataReady || billingCart.some(item=>!item.stockReady) || billingCart.length === 0 || billingSubmissionInProgress || billingSubmittedAndLocked || !orderSequenceReady || !document.getElementById("billingCustomerName")?.value.trim() || !pricesReady;
     }
 }
 
@@ -4183,6 +4330,7 @@ function removeBillingCart(i) {
 
     if (billingCart[i]) billingQuantityDrafts.delete(billingCart[i].id);
     billingCart.splice(i,1);
+    if(!billingCart.length)billingDraftId="";
     renderBillingCart();
     searchBillingProducts();
 
@@ -4193,6 +4341,7 @@ function toggleReturnCustomer() {
     const isCustomerReturn = document.getElementById("returnType").value === "Customer Return";
     document.getElementById("returnCustomerField").style.display = isCustomerReturn ? "block" : "none";
     if (!isCustomerReturn) document.getElementById("returnCustomerName").value = "";
+    updateReturnSubmitButton();
     clearSearchInput("returnSearch", false);
     saveUserOrderDraft();
 }
@@ -4317,7 +4466,8 @@ function updateReturnSubmitButton() {
     button.classList.toggle("green", submitted);
     button.classList.toggle("yellow", !submitted);
     button.textContent = submitted ? "Submitted ✓" : "Submit Return";
-    button.disabled = submitted || returnSubmissionInProgress || returnCart.length === 0 || returnCart.some(item => !item.stockReady) || !orderSequenceReady;
+    const originReady=document.getElementById("returnType").value!=="Customer Return" || isValidOrderFrom(document.getElementById("returnCustomerName").value);
+    button.disabled = !originReady || submitted || returnSubmissionInProgress || returnCart.length === 0 || returnCart.some(item => !item.stockReady) || !orderSequenceReady;
 }
 
 
@@ -4368,8 +4518,8 @@ async function submitReturn() {
 
     const type = document.getElementById("returnType").value;
     const customer = document.getElementById("returnCustomerName").value.trim();
-    if (type === "Customer Return" && !customer) {
-        alert("Enter the customer name.");
+    if (type === "Customer Return" && !isValidOrderFrom(customer)) {
+        alert("Select Return From: SHOP or GODOWN.");
         return;
     }
     const lockedReturnItems = returnCart.filter(item =>
@@ -4388,7 +4538,7 @@ async function submitReturn() {
     }
 
     const order = {
-        id: formatRequestId("return", type, activeOrderSequence),
+        id: "",
         recordId: "RETREC-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10),
         kind: "return",
         type,
@@ -4410,13 +4560,13 @@ async function submitReturn() {
     returnSubmissionInProgress = true;
     updateReturnSubmitButton();
     try {
-        if (!window.firebaseData?.setOrder) throw new Error("Firebase is not ready.");
-        await window.firebaseData.setOrder(order);
+        if (!window.firebaseData?.createOrder) throw new Error("Firebase is not ready.");
+        order.id = await window.firebaseData.createOrder(order);
     } catch (error) {
         console.error("Could not submit return:", error);
         returnSubmissionInProgress = false;
         updateReturnSubmitButton();
-        alert("The return could not be submitted. Check your connection and try again.");
+        alert("The return could not be submitted. "+(error.code==="permission-denied"?"Firebase rules must allow the shared order ID counter transaction. Contact Admin.":(error.message||"Check your connection and try again.")));
         return;
     }
     returnSubmissionInProgress = false;
@@ -4480,7 +4630,7 @@ async function submitOrder() {
 
     let order = {
 
-        id: formatRequestId("order", type, activeOrderSequence),
+        id: "",
         recordId: "ORDREC-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10),
 
         type,
@@ -4507,13 +4657,13 @@ async function submitOrder() {
     orderSubmissionInProgress = true;
     updateOrderSubmitButton();
     try {
-        if (!window.firebaseData?.setOrder) throw new Error("Firebase is not ready.");
-        await window.firebaseData.setOrder(order);
+        if (!window.firebaseData?.createOrder) throw new Error("Firebase is not ready.");
+        order.id = await window.firebaseData.createOrder(order);
     } catch (error) {
         console.error("Could not submit order:", error);
         orderSubmissionInProgress = false;
         updateOrderSubmitButton();
-        alert("The order could not be submitted. Check your connection and try again.");
+        alert("The order could not be submitted. "+(error.code==="permission-denied"?"Firebase rules must allow the shared order ID counter transaction. Contact Admin.":(error.message||"Check your connection and try again.")));
         return;
     }
     orderSubmissionInProgress = false;
@@ -4552,6 +4702,8 @@ async function submitBillingOrder() {
     }
 
     const type = "Customer Order";
+    const billingLocation=String(document.getElementById("billingLocation").value || "").trim().toUpperCase();
+    if(!isValidOrderFrom(billingLocation)){alert("Select Order From: SHOP or GODOWN.");return;}
 
     let customer = document.getElementById("billingCustomerName")
         .value.trim();
@@ -4564,7 +4716,7 @@ async function submitBillingOrder() {
         alert("Enter a Unit Price for every item in Stock Record before confirming this customer order.");
         return;
     }
-    if (type === "Customer Order" && (!cashMemoDraft || cashMemoDraft.signature !== getCashMemoSignature())) {
+    if (type === "Customer Order" && (!cashMemoDraft || !isUniqueBillingOrderId(billingDraftId) || cashMemoDraft.number!==billingDraftId || cashMemoDraft.signature !== getCashMemoSignature())) {
         alert("Generate or refresh the cash memo after making changes, then confirm the customer order.");
         return;
     }
@@ -4591,11 +4743,12 @@ async function submitBillingOrder() {
 
     let order = {
 
-        id: formatRequestId("order", type, activeOrderSequence),
-        recordId: "ORDREC-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10),
+        id: billingDraftId,
+        recordId: "BILLREC-" + billingDraftId.replace(/\//g,"-"),
 
         type,
         orderSource:"billing",
+        billingLocation,
         customer,
         ...(type === "Customer Order" ? {
             customerAddress: String(document.getElementById("billingCustomerAddress").value || "").trim(),
@@ -4623,13 +4776,13 @@ async function submitBillingOrder() {
     billingSubmissionInProgress = true;
     updateBillingSubmitButton();
     try {
-        if (!window.firebaseData?.setOrder) throw new Error("Firebase is not ready.");
-        await window.firebaseData.setOrder(order);
+        if (!window.firebaseData?.createOrder) throw new Error("Firebase is not ready.");
+        order.id = await window.firebaseData.createOrder(order);
     } catch (error) {
         console.error("Could not submit order:", error);
         billingSubmissionInProgress = false;
         updateBillingSubmitButton();
-        alert("The order could not be submitted. Check your connection and try again.");
+        alert(error.message==="This bill has already been confirmed. Refresh Customer Order before submitting again."?error.message:"The order could not be submitted. Check your connection and try again.");
         return;
     }
     billingSubmissionInProgress = false;
@@ -4639,7 +4792,9 @@ async function submitBillingOrder() {
     addActivity("Submitted " + order.id);
 
     billingCart = [];
-    ["billingCustomerName","billingCustomerAddress","billingCustomerContact"].forEach(id=>document.getElementById(id).value="");
+    billingDraftId = "";
+    billingIdReservation=null;
+    ["billingLocation","billingCustomerName","billingCustomerAddress","billingCustomerContact"].forEach(id=>document.getElementById(id).value="");
     cashMemoDraft = null;
     closeCashMemo();
     billingQuantityDrafts.clear();
@@ -4724,6 +4879,7 @@ function renderQuantityChangeRequestsPanel(panelId, pageMode) {
 }
 
 async function requestOrderQuantityChange(orderRecordId, productId, currentQuantity) {
+    if(betaResetActive){alert("Beta reset in progress. Wait until it completes.");return;}
     if (role !== "staff") return alert("Only Staff can request a quantity change.");
     const order = orders.find(candidate => orderRecordKey(candidate) === orderRecordId);
     const item = order?.items?.find(candidate => candidate.id === productId);
@@ -4800,6 +4956,7 @@ async function resolveQuantityChangeRequest(requestId, decision) {
 }
 
 async function clearOrderManagement() {
+    if(betaResetActive){alert("Beta reset in progress. Wait until it completes.");return;}
 
     if (role !== "admin" && role !== "coadmin") {
         alert("Only Admin and Co-Admin can clear Order Management.");
@@ -4820,7 +4977,7 @@ async function clearOrderManagement() {
         return;
     }
     const confirmed = confirm(
-        `Clear only Completed (stocked out or stocked in) and Denied items from Order Management? Approved and Pending items will remain and move to the next order ID. Order History will remain.`
+        `Clear only Completed (stocked out or stocked in) and Denied items from Order Management? Approved and Pending items will keep their original order ID. Order History will remain.`
     );
     if (!confirmed) return;
 
@@ -4843,7 +5000,6 @@ async function clearOrderManagement() {
                 if (staffRecord) staffOrderHistory = upsertOrder(staffOrderHistory, {...staffRecord, id:order.id});
             }
         });
-        activeOrderSequence = result.nextSequence;
         renderManagement();
         searchProducts();
         searchBillingProducts();
@@ -4851,7 +5007,7 @@ async function clearOrderManagement() {
         updateDashboard();
         renderOrderHistory();
         renderStaffOrderHistory();
-        alert(`Cleared ${cleared.length} completed or denied order/return record(s). ${orders.length} record(s) with Approved or Pending items remain and their IDs have advanced. Cleared items remain in Order History.`);
+        alert(`Cleared ${cleared.length} completed or denied order/return record(s). ${orders.length} record(s) with Approved or Pending items remain with their original IDs. Cleared items remain in Order History.`);
     } catch (error) {
         console.error("Could not clear Order Management:", error);
         const partialCleared = Array.isArray(error.clearedOrders) ? error.clearedOrders : [];
@@ -4952,8 +5108,8 @@ function renderManagementList(containerId, pageMode, panelId) {
             const hasOpenQuantityChange=quantityChangeRequestFor(orderRecordKey(order),item.id)?.status==="Pending";
             return `<tr data-render-key="${escapeHTML(JSON.stringify([orderRecordKey(order),item.id]))}">
                 <td>${escapeHTML(order.id)}</td>
-                <td><span class="badge ${isReturn?"badge-return":"badge-order"}">${escapeHTML(order.type)}</span>${order.orderSource==="billing"?'<div class="small" style="margin-top:5px;color:#475569">Billing</div>':""}</td>
-                <td>${escapeHTML(submitterLabel(order))} · <span class="management-submitted-date">${escapeHTML(formatDateTime12h(order.createdAtValue||order.date))}</span>${order.customer?`<br>${order.type==="Customer Order"&&order.orderSource!=="billing"&&isValidOrderFrom(order.customer)?"Order From: ":""}${escapeHTML(order.customer)}`:""}</td>
+                <td><span class="badge ${isReturn?"badge-return":"badge-order"}">${escapeHTML(order.type)}</span></td>
+                <td>${escapeHTML(submitterLabel(order))} · <span class="management-submitted-date">${escapeHTML(formatDateTime12h(order.createdAtValue||order.date))}</span>${order.orderSource!=="billing"&&isValidOrderFrom(order.customer)?`<br>${order.kind==="return"?"Return From: ":"Order From: "}${escapeHTML(order.customer)}`:""}</td>
                 <td>${escapeHTML(item.id)}</td><td class="important-product-name">${escapeHTML(item.name)}</td>
                 <td class="management-requested-qty">${canEditQuantities&&!completed?`<input class="management-qty-input" type="number" min="1" step="1" value="${Number(item.qty)||1}" aria-label="Quantity for ${escapeAttr(item.name)} in order ${escapeAttr(order.id)}" onchange="updateOrderQuantity('${escapeAttr(orderRecordKey(order))}','${escapeAttr(item.id)}',this.value)">`:item.qty}</td>
                 <td>${item.note?escapeHTML(item.note):"—"}</td>
@@ -4989,6 +5145,7 @@ function resetManagementControl(orderId,productId,selector,value) {
 }
 
 async function setDecision(orderId, productId, status) {
+    if(betaResetActive){alert("Beta reset in progress. Wait until it completes.");return;}
 
     if (role !== "admin" && role !== "coadmin") {
         alert("Access denied.");
@@ -5051,6 +5208,7 @@ async function setDecision(orderId, productId, status) {
 
 
 function updateOrderQuantity(orderId, productId, value) {
+    if(betaResetActive){alert("Beta reset in progress. Wait until it completes.");return;}
 
     if (role !== "admin" && role !== "coadmin") {
         alert("Only Admin and Co-Admin can change order quantities.");
@@ -5125,6 +5283,7 @@ async function stockOutItem(orderId, productId) {
     let completed;
     try {
         completed = await window.firebaseData.completeStockOut(orderId, productId);
+        invalidateSalesReport();
     } catch (error) {
         console.error("Could not process stock out:", error);
         alert(error.message || "Could not process this stock out. Refresh the page and try again.");
@@ -5177,6 +5336,7 @@ async function stockInReturn(orderId, productId) {
     let completed;
     try {
         completed = await window.firebaseData.completeReturn(orderId, productId);
+        invalidateSalesReport();
     } catch (error) {
         console.error("Could not process stock return:", error);
         alert(error.message || "Could not process this return. Refresh the page and try again.");
@@ -5765,6 +5925,7 @@ function renderStaffOrderHistory() {
 
 
 async function clearStaffOrderHistory() {
+    if(betaResetActive){alert("Beta reset in progress. Wait until it completes.");return;}
     if (role !== "staff") return alert("Only Staff can clear Staff Order History.");
     if (!confirm("Permanently delete completed and denied staff history? Pending and approved items will stay visible and remain in Order Management.")) return;
     const button = document.querySelector('#staffhistory button[onclick="clearStaffOrderHistory()"]');
@@ -6197,6 +6358,7 @@ async function downloadOrderHistoryExcel() {
 
 
 async function clearOrderHistory() {
+    if(betaResetActive){alert("Beta reset in progress. Wait until it completes.");return;}
 
     if (role !== "admin") {
         alert("Only Admin can clear Order History.");
@@ -6204,7 +6366,7 @@ async function clearOrderHistory() {
     }
 
     if (!confirm(
-        "Permanently delete Admin and Co-Admin Order History from Firebase? This cannot be undone. Staff history, current Order Management records, and stock quantities will stay unchanged. Download an Excel copy first if you need a backup."
+        "Clear Admin and Co-Admin Order History? Non-report history is permanently deleted. Recorded GODOWN sales stay in Report. Staff history, current Order Management records and stock quantities stay unchanged. Download Excel first if needed."
     )) {
         return;
     }
@@ -6222,6 +6384,7 @@ async function clearOrderHistory() {
         popularityTotals = totalsToPreserve;
         popularityTotalsReady = true;
         const result = await window.firebaseData.clearOrderHistory();
+        adminHistoryClearedAt = Math.max(adminHistoryClearedAt,Number(result.cutoff)||0);
         orderHistory = [];
         archivedOrders = [];
         stockMovementHistory = [];
@@ -6239,7 +6402,7 @@ async function clearOrderHistory() {
         historyLoadError = "";
         renderOrderHistory();
         updateDashboard();
-        alert(`Permanently deleted ${result.deleted} history record(s).`);
+        alert(`Cleared history; deleted ${result.deleted} non-report record(s). GODOWN sales retained in Report.`);
     } catch (error) {
         console.error("Could not permanently clear Order History:", error);
         alert("Could not permanently clear Order History. Check Firestore rules and try again.");
@@ -6346,6 +6509,7 @@ window.stockAppApplyFirebaseData = function(data) {
     if (Array.isArray(data.archivedOrders)) archivedOrders = data.archivedOrders;
     if (Array.isArray(data.stockMovementHistory)) stockMovementHistory = data.stockMovementHistory;
     if (data.settingsReady && data.settings) {
+        applyBetaResetSettings(data.settings);
         staffHistoryClearedAt = Number(data.settings.staffHistoryClearedAt || 0);
         adminHistoryClearedAt = Number(data.settings.adminHistoryClearedAt || 0);
         activeOrderSequence = Math.max(1, Number(data.settings.activeOrderSequence || 1));
@@ -6358,7 +6522,7 @@ window.stockAppApplyFirebaseData = function(data) {
         }
     }
     if (data.settingsReady) {
-        orderSequenceReady = true;
+        orderSequenceReady = !betaResetActive;
         updateOrderSubmitButton();
         updateBillingSubmitButton();
         updateReturnSubmitButton();
@@ -6380,6 +6544,7 @@ window.stockAppApplyFirebaseData = function(data) {
 
 window.stockAppSetRole = async function(assignedRole, email, profileData = {}, uid = "") {
     await window.stockSplashMinimum;
+    resetSalesReport();
     role = assignedRole;
     signedInIdentity = {
         uid: String(uid || ""),
@@ -6477,13 +6642,12 @@ const CASH_MEMO_BUSINESS = {
 function getCashMemoSignature() {
     const customer = String(document.getElementById("billingCustomerName")?.value || "").trim();
     const address = String(document.getElementById("billingCustomerAddress")?.value || "").trim();
-    const orderId = orderSequenceReady
-        ? formatRequestId("order", "Customer Order", activeOrderSequence)
-        : "";
+    const orderId = billingDraftId;
     return JSON.stringify({
         customer,
         address,
         contact:String(document.getElementById("billingCustomerContact")?.value || "").trim(),
+        billingLocation:String(document.getElementById("billingLocation")?.value || ""),
         orderId,
         items:billingCart.map(item => ({id:String(item.id), qty:Number(item.qty), unitPrice:item.unitPrice == null ? null : Number(item.unitPrice)}))
     });
@@ -6558,6 +6722,7 @@ async function generateCashMemo() {
     const customer=String(document.getElementById("billingCustomerName")?.value||"").trim();
     const address=String(document.getElementById("billingCustomerAddress")?.value||"").trim();
     const contact=String(document.getElementById("billingCustomerContact")?.value||"").trim();
+    if(!isValidOrderFrom(document.getElementById("billingLocation")?.value)){alert("Select Order From: SHOP or GODOWN.");return;}
     if(!customer){alert("Enter customer name before generating the cash memo.");return;}
     if(!billingCart.length){alert("Add at least one item before generating the cash memo.");return;}
     if(billingCart.some(item=>!item.stockReady)){alert("Wait for live product stock to load.");return;}
@@ -6566,12 +6731,17 @@ async function generateCashMemo() {
     if(!orderSequenceReady){alert("The order number is still loading. Try again in a moment.");return;}
     const items=billingCart.map(item=>({id:String(item.id),name:String(item.name),qty:Number(item.qty),unitPrice:Number(item.unitPrice)}));
     const total=items.reduce((sum,item)=>sum+Math.round(item.qty*item.unitPrice*100),0)/100;
-    const signature=getCashMemoSignature();
+    const beforeReservation=getCashMemoSignature();
     try {
+        const reserved=await ensureBillingDraftId();
+        if(!reserved||!canAccessBilling()||!document.getElementById("billing")?.classList.contains("active"))return;
+        const previous=JSON.parse(beforeReservation);previous.orderId=reserved;
+        const signature=getCashMemoSignature();
+        if(JSON.stringify(previous)!==signature){alert("Billing details changed. Generate the cash memo again.");return;}
         const logoDataUri = await loadCashMemoLogoDataUri();
         if(!canAccessBilling() || !document.getElementById("billing")?.classList.contains("active") || signature!==getCashMemoSignature())return;
         cashMemoDraft={
-            number:formatRequestId("order","Customer Order",activeOrderSequence),
+            number:billingDraftId,
             date:formatDateTime12h(new Date()),customer,address,contact,items,total,
             signer:String(signedInIdentity.displayName || signedInIdentity.email || "").trim(),
             logoDataUri,
@@ -6583,8 +6753,8 @@ async function generateCashMemo() {
         updateBillingSubmitButton();
         prepareCashMemoFiles(cashMemoDraft);
     } catch (error) {
-        console.error("Could not load the Cash Memo logo:",error);
-        alert("Could not load LOGO.png for the cash memo. Check that LOGO.png is uploaded beside index.html in GitHub, then try again.");
+        console.error("Could not prepare cash memo:",error);
+        alert("Could not prepare cash memo. "+(error.message||"Check the connection and LOGO.png, then try again."));
     }
 }
 
@@ -6923,6 +7093,325 @@ async function memoFileAction(action,format){
     }
 }
 
+// GODOWN sales reporting uses an immutable sale snapshot in each completed movement.
+// Dates use Asia/Kolkata even if the device timezone differs.
+const REPORT_MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const reportCache = new Map();
+let reportLoadToken=0, reportFiles=null, reportDownloadUrls=[];
+function canAccessReport(){return role==="admin" && Boolean(signedInIdentity.uid);}
+function reportDayKey(timestamp=Date.now()){
+    const p=Object.fromEntries(new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(timestamp)).map(x=>[x.type,x.value]));
+    return p.year+"-"+p.month+"-"+p.day;
+}
+function nextReportDay(key){const d=new Date(key+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+1);return d.toISOString().slice(0,10);}
+function reportMoney(paise){return (paise<0?"-":"")+"₹"+(Math.abs(paise)/100).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});}
+function reportAmountLabel(paise,missing){return reportMoney(paise)+(missing?" (partial)":"");}
+function setReportAmount(id,paise,missing){
+    const el=document.getElementById(id);el.textContent=reportAmountLabel(paise,missing);el.classList.toggle("report-negative",paise<0);
+}
+function reportPricePaise(raw){
+    if(raw===null || raw===undefined || String(raw).trim()==="")return null;
+    const n=Number(raw),p=Math.round(n*100);
+    return Number.isFinite(n)&&n>=0&&Number.isSafeInteger(p)?p:null;
+}
+function makeReportSaleFields(order,item,product,qty,at){
+    const isReturn=order.kind==="return";
+    if(isReturn ? order.type!=="Customer Return" : order.type!=="Customer Order")return {};
+    const bill=!isReturn&&order.orderSource==="billing";
+    const location=String(bill?order.billingLocation:order.customer||"").trim().toUpperCase();
+    if(location!=="GODOWN")return {};
+    const price=reportPricePaise(bill?item.unitPrice:product.unitPrice);
+    const amount=price===null?null:price*qty*(isReturn?-1:1);
+    const missing=amount===null || !Number.isSafeInteger(amount);
+    return {reportSaleDate:reportDayKey(at),reportSaleSource:isReturn?"Customer Return":bill?"Billings":"Customer Order",reportSaleLocation:"GODOWN",reportSaleUnitPricePaise:price,reportSaleAmountPaise:missing?0:amount,reportSaleMissing:missing?1:0};
+}
+function makeReportShopFields(order,product,qty,at){
+    if(order.kind==="return"||order.type!=="Shop Order")return {};
+    const price=reportPricePaise(product.unitPrice),amount=price===null?null:price*qty;
+    const missing=amount===null||!Number.isSafeInteger(amount);
+    return {reportShopDate:reportDayKey(at),reportShopUnitPricePaise:price,reportShopAmountPaise:missing?0:amount,reportShopMissing:missing?1:0};
+}
+function reportGroupOrders(rows){
+    const groups=new Map();
+    for(const e of rows){
+        const isReturn=e.reportSaleSource==="Customer Return";
+        if(e.reportSaleLocation!=="GODOWN" || !["Billings","Customer Order","Customer Return"].includes(e.reportSaleSource) || e.status!=="Completed" || e.movement!==(isReturn?"Stock IN":"Stock OUT"))continue;
+        const key=JSON.stringify([e.reportSaleDate,e.orderRecordId||e.orderId]);
+        if(!groups.has(key))groups.set(key,{day:e.reportSaleDate,id:e.orderId||"—",source:e.reportSaleSource,customer:e.reportSaleSource==="Billings"?(e.customer||"—"):isReturn?"GODOWN (Return)":"GODOWN",isReturn,items:0,paise:0,missing:0,at:0});
+        const row=groups.get(key);
+        row.items++;
+        row.paise+=Number(e.reportSaleAmountPaise)||0;
+        row.missing+=Number(e.reportSaleMissing)||0;
+        if(Number(e.completedAtValue||0)>=row.at){row.at=Number(e.completedAtValue||0);row.id=e.orderId||row.id;}
+    }
+    return [...groups.values()].sort((a,b)=>a.day.localeCompare(b.day)||a.at-b.at||a.id.localeCompare(b.id));
+}
+function reportMonthlyRows(groups){
+    const days=new Map();
+    for(const row of groups){
+        if(!days.has(row.day))days.set(row.day,{day:row.day,count:0,returnCount:0,paise:0,missing:0,salesPaise:0,returnPaise:0,salesMissing:0,returnMissing:0});
+        const d=days.get(row.day);
+        if(row.isReturn){d.returnCount++;d.returnPaise+=row.paise;d.returnMissing+=row.missing;}
+        else{d.count++;d.salesPaise+=row.paise;d.salesMissing+=row.missing;}
+        d.paise+=row.paise;d.missing+=row.missing;
+    }
+    return [...days.values()].sort((a,b)=>a.day.localeCompare(b.day));
+}
+function reportTotals(rows){return rows.reduce((s,r)=>({paise:s.paise+r.paise,missing:s.missing+r.missing}),{paise:0,missing:0});}
+function reportStockTotals(rows){
+    let paise=0,missing=0;
+    for(const p of rows){
+        const qty=Number(p.stock||0),price=reportPricePaise(p.unitPrice);
+        if(qty<=0)continue;
+        if(price===null||!Number.isSafeInteger(price*qty)){missing++;continue;}
+        paise+=qty*price;
+    }
+    return {paise,missing};
+}
+function invalidateSalesReport(){reportCache.clear();}
+function resetSalesReport(){
+    ++reportLoadToken; invalidateSalesReport(); reportFiles=null; clearReportFileLinks();
+    ["reportStockValue","reportDailyValue","reportMonthlyValue","reportYearlyValue","reportMonthlyShopValue","reportYearlyShopValue","reportDailyTotal","reportMonthlyTotal","reportMonthlyCount","reportMonthlySalesTotal","reportMonthlyReturnTotal"].forEach(id=>{const el=document.getElementById(id);if(el){el.textContent="—";if(id!=="reportMonthlyReturnTotal")el.classList.remove("report-negative");}});
+    ["reportDailyRows","reportMonthlyRows","reportStatus","reportStockDetail","reportFileStatus"].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent="";});
+    document.querySelectorAll("[data-report-export]").forEach(b=>b.disabled=true);
+    document.querySelectorAll("#report details").forEach(d=>d.open=false);
+    const d=document.getElementById("reportDay");if(d)d.value="";
+}
+function initializeReportFilters(){
+    const day=document.getElementById("reportDay"),month=document.getElementById("reportMonth"),year=document.getElementById("reportYear");
+    if(day.value)return;
+    const now=reportDayKey(),yr=Number(now.slice(0,4));
+    day.value=now;
+    month.innerHTML=REPORT_MONTHS.map((m,i)=>`<option value="${String(i+1).padStart(2,"0")}">${m}</option>`).join("");
+    year.innerHTML=Array.from({length:yr-2024+2},(_,i)=>yr+1-i).map(y=>`<option value="${y}">${y}</option>`).join("");
+    month.value=now.slice(5,7);year.value=String(yr);
+}
+function reportCached(key,fetcher,force){
+    const now=Date.now(),cached=reportCache.get(key);
+    if(!force&&cached&&now-cached.time<120000)return cached.promise;
+    const promise=Promise.resolve().then(fetcher);
+    reportCache.set(key,{time:now,promise});
+    promise.catch(()=>{if(reportCache.get(key)?.promise===promise)reportCache.delete(key);});
+    while(reportCache.size>14)reportCache.delete(reportCache.keys().next().value);
+    return promise;
+}
+function reportDateLabel(day){return day.slice(8,10)+"/"+day.slice(5,7)+"/"+day.slice(0,4);}
+function clearReportFileLinks(){reportDownloadUrls.forEach(url=>URL.revokeObjectURL(url));reportDownloadUrls=[];const s=document.getElementById("reportFileStatus");if(s)s.textContent="";}
+async function loadSalesReport(force=false){
+    if(!canAccessReport()||betaResetActive||!document.getElementById("report")?.classList.contains("active"))return;
+    initializeReportFilters();
+    const day=document.getElementById("reportDay").value,month=document.getElementById("reportMonth").value,year=document.getElementById("reportYear").value;
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!/^\d{2}$/.test(month)||!/^\d{4}$/.test(year))return;
+    const token=++reportLoadToken,uid=signedInIdentity.uid,valid=()=>token===reportLoadToken&&canAccessReport()&&signedInIdentity.uid===uid&&document.getElementById("report")?.classList.contains("active");
+    reportFiles=null;clearReportFileLinks();
+    document.querySelectorAll("[data-report-export]").forEach(b=>b.disabled=true);
+    for(const id of ["reportStockValue","reportDailyValue","reportMonthlyValue","reportYearlyValue","reportMonthlyShopValue","reportYearlyShopValue","reportDailyTotal","reportMonthlyTotal","reportMonthlyCount","reportMonthlySalesTotal","reportMonthlyReturnTotal"]){const el=document.getElementById(id);el.textContent="—";if(id!=="reportMonthlyReturnTotal")el.classList.remove("report-negative");}
+    document.getElementById("reportDailyRows").textContent="";document.getElementById("reportMonthlyRows").textContent="";document.getElementById("reportStockDetail").textContent="";
+    document.getElementById("reportStatus").textContent="Loading report…";
+    const start=year+"-"+month+"-01",end=month==="12"?(Number(year)+1)+"-01-01":year+"-"+String(Number(month)+1).padStart(2,"0")+"-01";
+    const monthPromise=reportCached("month:"+start,()=>window.firebaseData.getSalesReportRows(start,end),force);
+    const dailyPromise=day>=start&&day<end?monthPromise.then(rows=>rows.filter(r=>r.reportSaleDate===day)):reportCached("day:"+day,()=>window.firebaseData.getSalesReportRows(day,nextReportDay(day)),force);
+    try{
+        const [stock,monthRows,dayRows,yearTotal,shopMonth,shopYear]=await Promise.all([
+            reportCached("stock",()=>window.firebaseData.getAllProductStocks().then(reportStockTotals),force),
+            monthPromise,dailyPromise,
+            reportCached("year:"+year,()=>window.firebaseData.getYearlySalesReport(year),force),
+            reportCached("shopmonth:"+start,()=>window.firebaseData.getShopValueReport(start,end),force),
+            reportCached("shopyear:"+year,()=>window.firebaseData.getShopValueReport(year+"-01-01",(Number(year)+1)+"-01-01"),force)
+        ]);
+        if(!valid())return;
+        const daily=reportGroupOrders(dayRows),monthly=reportMonthlyRows(reportGroupOrders(monthRows)),dt=reportTotals(daily),mt=reportTotals(monthly);
+        document.getElementById("reportStockValue").textContent=reportAmountLabel(stock.paise,stock.missing);
+        document.getElementById("reportStockDetail").textContent=stock.missing?stock.missing+" stocked product(s) have no price.":"Current stock × saved price";
+        setReportAmount("reportDailyValue",dt.paise,dt.missing);
+        setReportAmount("reportMonthlyValue",mt.paise,mt.missing);
+        setReportAmount("reportYearlyValue",yearTotal.paise,yearTotal.missing);
+        setReportAmount("reportMonthlyShopValue",shopMonth.paise,shopMonth.missing);
+        setReportAmount("reportYearlyShopValue",shopYear.paise,shopYear.missing);
+        document.getElementById("reportDailyRows").innerHTML=daily.map(r=>`<tr${r.isReturn?' class="report-return-row"':""}><td>${escapeHTML(r.id)}</td><td>${escapeHTML(r.customer)}</td><td>${r.items}</td><td>${escapeHTML(r.missing===r.items?"Price missing":reportAmountLabel(r.paise,r.missing))}</td></tr>`).join("")||'<tr><td colspan="4">No recorded GODOWN sales or returns for this day.</td></tr>';
+        setReportAmount("reportDailyTotal",dt.paise,dt.missing);
+        document.getElementById("reportMonthlyRows").innerHTML=monthly.map(r=>`<tr><td>${reportDateLabel(r.day)}</td><td>${r.count}</td><td>${escapeHTML(reportAmountLabel(r.salesPaise,r.salesMissing))}</td><td class="${r.returnCount?"report-negative":""}">${escapeHTML(reportAmountLabel(r.returnPaise,r.returnMissing))}</td><td class="${r.paise<0?"report-negative":""}">${escapeHTML(reportAmountLabel(r.paise,r.missing))}</td></tr>`).join("")||'<tr><td colspan="5">No recorded GODOWN sales or returns for this month.</td></tr>' ;
+        document.getElementById("reportMonthlyCount").textContent=monthly.reduce((sum,r)=>sum+r.count,0);
+        document.getElementById("reportMonthlySalesTotal").textContent=reportAmountLabel(monthly.reduce((sum,r)=>sum+r.salesPaise,0),monthly.reduce((sum,r)=>sum+r.salesMissing,0));
+        document.getElementById("reportMonthlyReturnTotal").textContent=reportAmountLabel(monthly.reduce((sum,r)=>sum+r.returnPaise,0),monthly.reduce((sum,r)=>sum+r.returnMissing,0));
+        setReportAmount("reportMonthlyTotal",mt.paise,mt.missing);
+        document.getElementById("reportStatus").textContent=(dt.missing||mt.missing||yearTotal.missing||shopMonth.missing||shopYear.missing?"Partial totals: some completed items have no recorded price. ":"")+"Loaded "+new Date().toLocaleTimeString("en-IN")+" · Refresh to check for new sales and returns.";
+        await prepareSalesReportFiles({day,daily,dt},valid);
+    }catch(error){if(valid()){document.getElementById("reportStatus").textContent="Report could not load. Check Firebase permissions/connection and press Refresh.";console.error("Sales report:",error);}}
+}
+function salesReportWrap(ctx,text,max){
+    const lines=[];let line="";
+    for(const word of String(text??"").split(/\s+/)){
+        const next=line?line+" "+word:word;
+        if(ctx.measureText(next).width<=max){line=next;continue;}
+        if(line)lines.push(line);
+        line="";
+        for(const char of word){if(line&&ctx.measureText(line+char).width>max){lines.push(line);line="";}line+=char;}
+    }
+    if(line||!lines.length)lines.push(line);return lines;
+}
+function renderSalesReportCanvas(data,rows,page,count){
+    const canvas=document.createElement("canvas");canvas.width=1440;canvas.height=100;
+    let c=canvas.getContext("2d");c.font="25px Arial";
+    const widths=[440,500,130,270],total=widths.reduce((a,b)=>a+b,0);
+    const records=rows.map(r=>{
+        const values=[r.id,r.customer,String(r.items),r.missing===r.items?"Price missing":reportAmountLabel(r.paise,r.missing)];
+        const lines=values.map((v,i)=>salesReportWrap(c,v,widths[i]-28));
+        return {lines,h:Math.max(...lines.map(l=>l.length))*32+22,isReturn:r.isReturn};
+    });
+    const height=250+records.reduce((s,r)=>s+r.h,0)+140;
+    canvas.height=height;c=canvas.getContext("2d");
+    c.fillStyle="#fff";c.fillRect(0,0,canvas.width,height);
+    c.fillStyle="#172554";c.font="bold 34px Arial";c.fillText("CAPITAL HARDWARES & MACHINERIES",50,62);
+    c.font="bold 29px Arial";c.fillText("Daily Customer Orders · "+reportDateLabel(data.day),50,112);
+    c.font="24px Arial";c.fillText("GODOWN sales and returns · completed Stock OUT / IN",50,150);
+    c.fillText("Page "+page+" of "+count,50,184);
+    let y=204;
+    const draw=(lines,h,fill,bold,red=false)=>{
+        let x=50;c.fillStyle=fill;c.fillRect(x,y,total,h);c.strokeStyle="#b6c4d7";c.lineWidth=1;
+        c.font=(bold||red?"bold ":"")+"25px Arial";c.fillStyle=red?"#b91c1c":"#172554";
+        lines.forEach((ls,i)=>{c.strokeRect(x,y,widths[i],h);c.textAlign=i===3?"right":i===2?"center":"left";
+            ls.forEach((l,j)=>c.fillText(l,i===3?x+widths[i]-14:i===2?x+widths[i]/2:x+14,y+35+j*32));x+=widths[i];});
+        c.textAlign="left";y+=h;
+    };
+    draw([["Order ID"],["Customer / Order From"],["Items"],["Amount (₹)"]],58,"#dbe5f2",true);
+    records.forEach((r,i)=>draw(r.lines,r.h,r.isReturn?"#fff1f1":i%2?"#f1f5f9":"#fff",false,r.isReturn));
+    c.fillStyle="#dbe5f2";c.fillRect(50,y,total,64);c.fillStyle="#172554";c.font="bold 27px Arial";
+    c.fillText("Daily net total · "+data.daily.length+" entries",66,y+42);c.textAlign="right";if(data.dt.paise<0)c.fillStyle="#b91c1c";c.fillText(reportAmountLabel(data.dt.paise,data.dt.missing),50+total-14,y+42);c.textAlign="left";c.fillStyle="#172554";
+    c.font="21px Arial";c.fillText("Net recorded selling value; payment receipts are not tracked.",50,y+96);return canvas;
+}
+async function prepareSalesReportFiles(data,valid){
+    const status=document.getElementById("reportFileStatus");
+    if(!data.daily.length){status.textContent="No orders to export.";return;}
+    try{
+        const png=[],pages=[],size=20,count=Math.ceil(data.daily.length/size),stem="Daily_Sales_"+data.day;
+        for(let p=0;p<count;p++){
+            if(!valid())return;
+            const canvas=renderSalesReportCanvas(data,data.daily.slice(p*size,(p+1)*size),p+1,count);
+            const image=await canvasBlob(canvas,"image/png"),jpeg=await canvasBlob(canvas,"image/jpeg",.94);
+            png.push(new File([image],stem+(count>1?"_Page_"+(p+1):"")+".png",{type:"image/png"}));
+            pages.push({width:canvas.width,height:canvas.height,jpeg:new Uint8Array(await jpeg.arrayBuffer())});
+            canvas.width=canvas.height=1;
+        }
+        const pdf=new File([createCashMemoPdf(pages)],stem+".pdf",{type:"application/pdf"});
+        let combined=null;try{combined=await buildMemoClipboardPicture(png,pages,stem);}catch(e){console.warn(e);}
+        if(combined&&count>1)combined=new File([combined],stem+"_All_Pages.png",{type:"image/png"});
+        if(!valid())return;
+        reportFiles={png,pdf,combined};document.querySelectorAll("[data-report-export]").forEach(b=>b.disabled=false);
+        status.textContent="Ready to download or share.";
+    }catch(error){if(valid())status.textContent="Report loaded, but file creation failed. Refresh to try again.";console.error(error);}
+}
+function reportFileLink(status,file,label){
+    const a=document.createElement("a"),url=URL.createObjectURL(file);reportDownloadUrls.push(url);a.href=url;a.download=file.name;a.textContent=label;status.append(a);return a;
+}
+async function salesReportFileAction(action,format){
+    if(!canAccessReport()||!reportFiles||!document.getElementById("report")?.classList.contains("active"))return;
+    const current=reportFiles;
+    document.querySelectorAll("#report details").forEach(d=>d.open=false);
+    clearReportFileLinks();const status=document.getElementById("reportFileStatus");
+    const msg=document.createElement("span");status.append(msg,document.createElement("br"));
+    const files=format==="pdf"?[current.pdf]:current.png;
+    const links=files.map((file,i)=>reportFileLink(status,file,files.length===1?"Download "+(format==="pdf"?"PDF":"picture"):"Download picture "+(i+1)));
+    if(action==="save"){msg.textContent=files.length===1?"Download requested.":"Choose each numbered picture to download.";if(links.length===1)links[0].click();return;}
+    if(action!=="send")return;
+    const phone=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent);
+    const wa=document.createElement("a");wa.href=phone?"whatsapp://send":"https://web.whatsapp.com/";wa.target="_blank";wa.rel="noopener noreferrer";wa.textContent="Open WhatsApp";status.append(wa);
+    if(format==="pdf"){msg.textContent="PDF download requested. Attach the file in your chosen WhatsApp chat.";links[0].click();wa.click();return;}
+    const copyTargets=current.combined?[current.combined]:current.png;
+    copyTargets.forEach((file,i)=>{const b=document.createElement("button");b.type="button";b.textContent=copyTargets.length===1?"Copy picture again":"Copy page "+(i+1);b.onclick=async()=>{if(reportFiles!==current||!canAccessReport())return;const success=await requestMemoClipboardPicture(file);if(reportFiles===current)msg.textContent=success?"Picture copied. Paste it into your WhatsApp chat.":"Clipboard unavailable; use the download links.";};status.append(b);});
+    const copying=current.combined?requestMemoClipboardPicture(current.combined):null;
+    msg.textContent=copying?"Copying picture; choose your WhatsApp chat and paste.":copyTargets.length>1?"Long report: copy each numbered page or download manually.":"Clipboard unavailable; download the picture manually.";
+    wa.click();
+    if(copying){const copied=await copying;if(reportFiles===current&&canAccessReport())msg.textContent=copied?"Picture copied. Paste it into your WhatsApp chat and send.":"Clipboard unavailable; retry Copy or download the picture manually.";}
+}
+
+// One-time beta reset is deliberately user-triggered; uploading the HTML does not delete anything.
+// The scope is restricted to the specific pre-production collections and cutoff.
+const BETA_CUTOFF = Date.parse("2027-01-02T00:00:00+05:30");
+const BETA_COLLECTIONS = ["quantityChangeRequests","staffOrderHistory","stockMovementHistory","orderHistory","archivedOrders","orders"];
+let betaResetAt=0, betaResetState="", betaResetActive=false, betaResetSettingsReady=false;
+let betaResetPreview=null, betaResetBusy=false;
+function updateBetaResetPanel(){
+    const panel=document.getElementById("betaResetPanel");
+    if(!panel)return;
+    panel.hidden=!(role==="admin"&&signedInIdentity.uid&&betaResetSettingsReady&&betaResetState!=="complete");
+    document.getElementById("betaPreviewButton").disabled=betaResetBusy;
+    document.getElementById("betaConfirmArea").hidden=!betaResetPreview||betaResetPreview.future.length>0;
+    document.getElementById("betaExecuteButton").disabled=betaResetBusy||!betaResetPreview||betaResetPreview.future.length>0||document.getElementById("betaResetConfirm").value.trim()!=="RESET BETA";
+}
+function betaRecordAfterCutoff(data){
+    const fields=["createdAtValue","completedAtValue","approvedAtValue","decisionAtValue","updatedAtValue","requestedAtValue"];
+    const check=o=>{
+        if(fields.some(key=>Number(o?.[key]||0)>=BETA_CUTOFF))return true;
+        return ["date","createdAt","completedAt","approvedAt","orderDate","updatedAt"].some(key=>{
+            const v=o?.[key];
+            if(v&&typeof v.toMillis==="function")return v.toMillis()>=BETA_CUTOFF;
+            if(v instanceof Date)return v.getTime()>=BETA_CUTOFF;
+            const text=String(v||"");
+            const indian=text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+            if(indian)return indian[3]+"-"+indian[2].padStart(2,"0")+"-"+indian[1].padStart(2,"0")>="2027-01-02";
+            const iso=text.match(/^\d{4}-\d{2}-\d{2}/);
+            return Boolean(iso&&iso[0]>="2027-01-02");
+        });
+    };
+    if(check(data)||Array.isArray(data.items)&&data.items.some(check))return true;
+    return [data.reportSaleDate,data.reportShopDate].some(d=>typeof d==="string"&&d>="2027-01-02");
+}
+function applyBetaResetSettings(settings){
+    const prior=betaResetAt;
+    betaResetAt=Number(settings.betaReset2027At||0);
+    betaResetState=String(settings.betaReset2027State||"");
+    betaResetActive=betaResetState==="running"||betaResetState==="incomplete";
+    betaResetSettingsReady=true;
+    if(betaResetAt>0&&betaResetAt!==prior&&signedInIdentity.uid){
+        const key=userDraftStorageKey();
+        try{if(key)localStorage.removeItem(key);}catch(e){console.warn(e);}
+        cart=[];returnCart=[];billingCart=[];billingDraftId="";billingIdReservation=null;
+        cashMemoDraft=null;closeCashMemo();
+        orderQuantityDrafts.clear();returnQuantityDrafts.clear();billingQuantityDrafts.clear();
+        orderSubmittedAndLocked=false;returnSubmittedAndLocked=false;billingSubmittedAndLocked=false;
+        activity=[];orderHistory=[];archivedOrders=[];stockMovementHistory=[];staffOrderHistory=[];
+        historyPageRows=[];historyPendingRows=[];historySearchResults=[];historySearchActive=false;historySearchCache=null;historyCursorStack=[null];historyPage=1;historyHasNextPage=false;historyDataReady=true;
+        stopStaffHistoryPage();staffHistoryPrepared=false;
+        invalidateSalesReport();resetSalesReport();
+        document.getElementById("orderType").value="Shop Order";
+        document.getElementById("returnType").value="Shop Return";
+        ["customerName","returnCustomerName","billingLocation","billingCustomerName","billingCustomerAddress","billingCustomerContact"].forEach(id=>document.getElementById(id).value="");
+        toggleCustomer();toggleReturnCustomer();renderCart();renderReturnCart();renderBillingCart();
+    }
+    updateBetaResetPanel();
+}
+async function previewBetaReset(){
+    if(!canAccessReport()||betaResetBusy)return;
+    betaResetBusy=true;betaResetPreview=null;document.getElementById("betaResetConfirm").value="";updateBetaResetPanel();
+    const status=document.getElementById("betaResetStatus");
+    status.textContent="Checking the exact beta transaction collections…";
+    try{
+        const preview=await window.firebaseData.getBetaResetPreview();
+        if(!canAccessReport())return;
+        betaResetPreview=preview;
+        const summary=Object.entries(preview.counts).map(([name,count])=>name+": "+count).join(" · ");
+        status.textContent=preview.future.length?"Reset blocked: post-January 1 records exist. No records have been deleted. "+preview.future.join(", "):summary+". Stock, products, prices and accounts will not be touched.";
+    }catch(error){status.textContent="Preview could not complete. No data was deleted. "+(error.message||"Check Firebase permissions.");}
+    finally{betaResetBusy=false;updateBetaResetPanel();}
+}
+async function executeBetaReset(){
+    if(!canAccessReport()||betaResetBusy||!betaResetPreview||betaResetPreview.future.length||document.getElementById("betaResetConfirm").value.trim()!=="RESET BETA")return;
+    if(!confirm("Permanently delete the displayed beta transactions for ALL accounts, including Jan 1, and restart IDs at 01? Current stock, prices, product list and user accounts will not change."))return;
+    const expected=betaResetPreview.counts;betaResetBusy=true;updateBetaResetPanel();
+    const status=document.getElementById("betaResetStatus");status.textContent="Reset in progress. Keep this tab open and all other devices signed out.";
+    try{
+        const result=await window.firebaseData.executeBetaReset(expected,message=>status.textContent=message);
+        betaResetPreview=null;status.textContent="Reset complete: "+result.deleted+" transaction records removed. Stock/payments/accounts untouched.";
+        alert("Beta reset complete. All six order and billing counters now restart at 01. Refresh all devices before entering real transactions.");
+        // The settings listener also invalidates old drafts in all updated clients.
+        window.location.reload();
+    }catch(error){
+        betaResetPreview=null;status.textContent="Reset not confirmed complete: "+(error.message||"Check Firebase permissions.")+" Preview again to resume after resolving the issue. Do not begin real orders until reset completes.";
+        document.getElementById("betaResetConfirm").value="";
+    }finally{betaResetBusy=false;updateBetaResetPanel();}
+}
+
 </script>
 
 <script type="module">
@@ -7102,6 +7591,122 @@ window.firebaseData = {
     const snapshot = await getDocs(collection(db, "products"));
     return snapshot.docs.map(item => ({...item.data(), id:item.id, stockReady:true}));
   },
+  getBetaResetPreview: async () => {
+    if(!canAccessReport()||auth.currentUser?.uid!==signedInIdentity.uid)throw new Error("Only Admin can reset beta records.");
+    const settings=await getDoc(doc(db,"appSettings","history"));
+    if(settings.data()?.betaReset2027State==="complete")throw new Error("The one-time beta reset is already complete.");
+    const snapshots=await Promise.all(BETA_COLLECTIONS.map(name=>getDocs(collection(db,name))));
+    const counts={},future=[];
+    snapshots.forEach((snapshot,index)=>{
+      const name=BETA_COLLECTIONS[index],rows=snapshot.docs.filter(d=>!(name==="staffOrderHistory"&&d.id==="_staffHistoryMeta"));
+      counts[name]=rows.length;const late=rows.filter(d=>betaRecordAfterCutoff(d.data())).length;
+      if(late)future.push(name+": "+late);
+    });
+    return {counts,future};
+  },
+  executeBetaReset: async (expected,onProgress=()=>{}) => {
+    if(!canAccessReport()||auth.currentUser?.uid!==signedInIdentity.uid)throw new Error("Only Admin can reset beta records.");
+    const settingsRef=doc(db,"appSettings","history"),started=Date.now();
+    const runId="BETA-"+started+"-"+crypto.getRandomValues(new Uint32Array(1))[0];
+    // Recheck access, exact preview counts and dates before making ANY changes.
+    const snapshots=await Promise.all(BETA_COLLECTIONS.map(name=>getDocs(collection(db,name))));
+    const groups=snapshots.map((snapshot,index)=>({name:BETA_COLLECTIONS[index],docs:snapshot.docs.filter(d=>!(BETA_COLLECTIONS[index]==="staffOrderHistory"&&d.id==="_staffHistoryMeta"))}));
+    for(const group of groups){
+      if(group.docs.length!==Number(expected[group.name]))throw new Error("Transaction counts changed. Preview again; no records deleted.");
+      if(group.docs.some(d=>betaRecordAfterCutoff(d.data())))throw new Error("Post-January 1 transactions detected. No records deleted.");
+    }
+    await runTransaction(db,async tx=>{
+      const snap=await tx.get(settingsRef),data=snap.exists()?snap.data():{};
+      if(data.betaReset2027State==="complete")throw new Error("The one-time beta reset is already complete.");
+      if(data.betaReset2027State==="running"&&started-Number(data.betaReset2027StartedAt||0)<600000)throw new Error("A reset may still be running. Wait ten minutes before retrying.");
+      tx.set(settingsRef,{betaReset2027State:"running",betaReset2027StartedAt:started,betaReset2027RunId:runId},{merge:true});
+    });
+    let deleted=0;
+    try{
+      for(const group of groups){
+        for(let i=0;i<group.docs.length;i+=300){
+          const batch=writeBatch(db),chunk=group.docs.slice(i,i+300);
+          chunk.forEach(row=>batch.delete(row.ref));
+          await batch.commit();deleted+=chunk.length;
+          onProgress("Cleared "+deleted+" transaction records · "+group.name);
+        }
+      }
+      // Never reset counters if other sessions have added records while the deletion was running.
+      for(const name of BETA_COLLECTIONS){
+        const check=await getDocs(query(collection(db,name),limit(2)));
+        if(check.docs.some(d=>!(name==="staffOrderHistory"&&d.id==="_staffHistoryMeta")))throw new Error("New or undeleted "+name+" records remain. Sign out other devices before retrying.");
+      }
+      const finished=Date.now(),today=reportDayKey(finished),year=Number(today.slice(0,4));
+      const date=today.slice(8,10)+"/"+today.slice(5,7)+"/"+today.slice(2,4);
+      await setDoc(doc(db,"staffOrderHistory","_staffHistoryMeta"),{createdBy:"STAFF",historyClearedAt:finished,historyBackfillV2:true,historyBackfillV3:true},{merge:true});
+      await runTransaction(db,async tx=>{
+        const snap=await tx.get(settingsRef),data=snap.exists()?snap.data():{};
+        if(data.betaReset2027RunId!==runId||data.betaReset2027State!=="running")throw new Error("Reset ownership changed.");
+        // Full merged replacement in a transaction empties netPopularity without touching other settings.
+        tx.set(settingsRef,{...data,activeOrderSequence:1,activeOrderSequenceDate:date,billingSequenceYear:year,billingNextSequence:1,orderIdCounters:{},
+          netPopularity:{},staffHistoryClearedAt:finished,adminHistoryClearedAt:finished,historyMovementBackfillV1:true,staffHistoryStorageMigrated:true,
+          betaReset2027State:"complete",betaReset2027At:finished,betaResetDeletedCount:deleted});
+      });
+      return {deleted,finished};
+    }catch(error){
+      try{await runTransaction(db,async tx=>{const snap=await tx.get(settingsRef),d=snap.data()||{};if(d.betaReset2027RunId===runId&&d.betaReset2027State==="running")tx.set(settingsRef,{betaReset2027State:"incomplete"},{merge:true});});}catch(e){console.warn("Could not mark interrupted beta reset",e);}
+      throw error;
+    }
+  },
+  reserveBillingNumber: async () => {
+    if(!canAccessBilling()||!signedInIdentity.uid||auth.currentUser?.uid!==signedInIdentity.uid)throw new Error("Only Admin and Co-Admin can generate bills.");
+    const day=reportDayKey();
+    return runTransaction(db,async tx=>{
+      const ref=doc(db,"appSettings","history"),snap=await tx.get(ref),settings=snap.exists()?snap.data():{};
+      if(["running","incomplete"].includes(settings.betaReset2027State))throw new Error("Beta reset is in progress. Finish it before generating bills.");
+      const allocated=allocateUniqueRequestId(settings,"MMO",day);
+      tx.set(ref,{orderIdCounters:allocated.counters},{merge:true});
+      return allocated.id;
+    });
+  },
+  createOrder: async order => {
+    if(betaResetActive||!auth.currentUser||auth.currentUser.uid!==signedInIdentity.uid)throw new Error("Sign in again after reset.");
+    const prefix=requestIdPrefix(order),day=reportDayKey(order.createdAtValue),recordId=order.recordId,epoch=betaResetAt;
+    const ref=doc(db,"orders",recordId),settingsRef=doc(db,"appSettings","history");
+    return runTransaction(db,async tx=>{
+      const [existing,snap]=await Promise.all([tx.get(ref),tx.get(settingsRef)]);
+      if(existing.exists())throw new Error(prefix==="MMO"?"This bill has already been confirmed. Refresh Customer Order before submitting again.":"This order has already been submitted.");
+      const settings=snap.exists()?snap.data():{};
+      if(["running","incomplete"].includes(settings.betaReset2027State)||Number(settings.betaReset2027At||0)!==epoch)throw new Error("Beta reset changed. Refresh before submitting.");
+      let id=order.id;
+      if(prefix==="MMO"){
+        if(!canAccessBilling()||!isUniqueBillingOrderId(id))throw new Error("Generate a new cash memo before confirming.");
+      }else{
+        const allocation=allocateUniqueRequestId(settings,prefix,day);
+        id=allocation.id;
+        tx.set(settingsRef,{orderIdCounters:allocation.counters},{merge:true});
+      }
+      const data={...order,id};
+      tx.set(ref,data);
+      if(isStaffOrder(order))tx.set(doc(db,"staffOrderHistory",recordId),data);
+      return id;
+    });
+  },
+  getSalesReportRows: async (start,end) => {
+    if(!canAccessReport()||auth.currentUser?.uid!==signedInIdentity.uid)throw new Error("Admin only");
+    const q=query(collection(db,"stockMovementHistory"),where("reportSaleDate",">=",start),where("reportSaleDate","<",end),orderBy("reportSaleDate"));
+    const snapshot=await getDocs(q);
+    return snapshot.docs.map(d=>({...d.data(),docId:d.id}));
+  },
+  getYearlySalesReport: async year => {
+    if(!canAccessReport()||auth.currentUser?.uid!==signedInIdentity.uid)throw new Error("Admin only");
+    const start=String(year)+"-01-01",end=String(Number(year)+1)+"-01-01";
+    const q=query(collection(db,"stockMovementHistory"),where("reportSaleDate",">=",start),where("reportSaleDate","<",end));
+    const snapshot=await getAggregateFromServer(q,{paise:sum("reportSaleAmountPaise"),missing:sum("reportSaleMissing")});
+    const data=snapshot.data();
+    return {paise:Number(data.paise)||0,missing:Number(data.missing)||0};
+  },
+  getShopValueReport: async (start,end) => {
+    if(!canAccessReport()||auth.currentUser?.uid!==signedInIdentity.uid)throw new Error("Admin only");
+    const q=query(collection(db,"stockMovementHistory"),where("reportShopDate",">=",start),where("reportShopDate","<",end));
+    const data=(await getAggregateFromServer(q,{paise:sum("reportShopAmountPaise"),missing:sum("reportShopMissing")})).data();
+    return {paise:Number(data.paise)||0,missing:Number(data.missing)||0};
+  },
   getStockSummary: async () => {
     const snapshot = await getAggregateFromServer(collection(db, "products"), {
       productCount:count(),
@@ -7122,6 +7727,7 @@ window.firebaseData = {
       throw new Error("The order or product could not be found.");
     }
 
+    if(["running","incomplete"].includes(settingsSnapshot.data()?.betaReset2027State))throw new Error("Beta reset in progress.");
     const orderData = orderSnapshot.data();
     const productData = productSnapshot.data();
     const item = orderData.items?.find(entry => entry.id === productId);
@@ -7160,7 +7766,9 @@ window.firebaseData = {
       category: item.category,
       qty: quantity,
       completedAt,
-      completedAtValue
+      completedAtValue,
+      ...makeReportSaleFields(orderData,item,productData,quantity,completedAtValue),
+      ...makeReportShopFields(orderData,productData,quantity,completedAtValue)
     };
 
     productData.stock = currentStock - quantity;
@@ -7190,6 +7798,7 @@ window.firebaseData = {
     if (!orderSnapshot.exists() || !productSnapshot.exists()) {
       throw new Error("The return order or product could not be found.");
     }
+    if(["running","incomplete"].includes(settingsSnapshot.data()?.betaReset2027State))throw new Error("Beta reset in progress.");
     const orderData = orderSnapshot.data();
     const productData = productSnapshot.data();
     const returnItem = orderData.items?.find(item => item.id === productId);
@@ -7228,7 +7837,8 @@ window.firebaseData = {
       category: returnItem.category,
       qty: quantity,
       completedAt,
-      completedAtValue
+      completedAtValue,
+      ...makeReportSaleFields(orderData,returnItem,productData,quantity,completedAtValue)
     };
 
     productData.stock = Number(productData.stock || 0) + quantity;
@@ -7285,6 +7895,7 @@ window.firebaseData = {
     }
   },
   setOrder: async order => {
+    if(betaResetActive)throw new Error("Beta reset in progress.");
     const recordId = order.recordId || order.docId || order.id;
     const batch = writeBatch(db);
     batch.set(doc(db, "orders", recordId), order);
@@ -7292,6 +7903,7 @@ window.firebaseData = {
     await batch.commit();
   },
   createQuantityChangeRequest: async ({orderRecordId, productId, currentQuantity, requestedQuantity, reason, requestedByName, requestedByCode}) => {
+    if(betaResetActive)throw new Error("Beta reset in progress.");
     const user = auth.currentUser;
     if (!user) throw new Error("Sign in again before requesting a quantity change.");
     const requestRef = doc(collection(db, "quantityChangeRequests"));
@@ -7434,11 +8046,11 @@ window.firebaseData = {
     return {
       orderHistory:mapRows(ordersSnapshot),
       archivedOrders:mapRows(archivedSnapshot),
-      stockMovementHistory:mapRows(movementsSnapshot)
+      stockMovementHistory:mapRows(movementsSnapshot).filter(e=>!adminHistoryClearedAt || Number(e.completedAtValue||0)>adminHistoryClearedAt)
     };
   },
   getOrderHistoryPage: async (cursor = null, pageSize = 50) => {
-    const constraints = [orderBy("completedAtValue", "desc")];
+    const constraints = [...(adminHistoryClearedAt?[where("completedAtValue",">",adminHistoryClearedAt)]:[]),orderBy("completedAtValue", "desc")];
     if (cursor) constraints.push(startAfter(cursor));
     constraints.push(limit(pageSize + 1));
     const snapshot = await getDocs(query(collection(db, "stockMovementHistory"), ...constraints));
@@ -7453,7 +8065,7 @@ window.firebaseData = {
   getAllStockMovementHistory: async category => {
     if (category) {
       const snapshot = await getDocs(query(collection(db, "stockMovementHistory"), where("category", "==", category)));
-      return snapshot.docs.map(item => ({...item.data(), id:item.data().id || item.id, docId:item.id}));
+      return snapshot.docs.map(item => ({...item.data(), id:item.data().id || item.id, docId:item.id})).filter(e=>!adminHistoryClearedAt || Number(e.completedAtValue||0)>adminHistoryClearedAt);
     }
     const rows = [];
     let cursor = null;
@@ -7594,38 +8206,41 @@ window.firebaseData = {
     return {deleted};
   },
   clearOrderHistory: async () => {
-    let deleted = 0;
-    for (const name of ["stockMovementHistory", "orderHistory", "archivedOrders"]) {
-      while (true) {
-        const snapshot = await getDocs(query(collection(db, name), limit(400)));
-        if (!snapshot.docs.length) break;
-        const batch = writeBatch(db);
-        snapshot.docs.forEach(item => batch.delete(item.ref));
-        await batch.commit();
-        deleted += snapshot.docs.length;
+    let deleted=0;
+    const cutoff=Date.now();
+    await setDoc(doc(db,"appSettings","history"),{adminHistoryClearedAt:cutoff},{merge:true});
+    // Retain report-bearing immutable movements, but exclude them from normal History.
+    let cursor=null;
+    while(true){
+      const snapshot=await getDocs(query(collection(db,"stockMovementHistory"),orderBy(documentId()),...(cursor?[startAfter(cursor)]:[]),limit(400)));
+      if(!snapshot.docs.length)break;
+      const batch=writeBatch(db);let deleting=0;
+      for(const item of snapshot.docs){
+        const data=item.data();
+        if(data.reportSaleDate || data.reportShopDate || Number(data.completedAtValue||0)>cutoff)continue;
+        batch.delete(item.ref);deleting++;
+      }
+      if(deleting){await batch.commit();deleted+=deleting;}
+      cursor=snapshot.docs[snapshot.docs.length-1];
+      if(snapshot.docs.length<400)break;
+    }
+    for(const name of ["orderHistory","archivedOrders"]){
+      while(true){
+        const snapshot=await getDocs(query(collection(db,name),limit(400)));
+        if(!snapshot.docs.length)break;
+        const batch=writeBatch(db);snapshot.docs.forEach(item=>batch.delete(item.ref));
+        await batch.commit();deleted+=snapshot.docs.length;
       }
     }
-    return {deleted};
+    return {deleted,cutoff};
   },
   clearOrdersAndAdvanceSequence: async ordersToMove => {
+    if(betaResetActive)throw new Error("Beta reset in progress.");
     const clearedOrders = [];
     const remainingOrders = [];
     const processedOrderIds = [];
     const clearRunId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-    let nextSequence = 1;
-    let sequenceDateForClear = activeOrderSequenceDate;
     try {
-      const settingsRef = doc(db, "appSettings", "history");
-      nextSequence = await runTransaction(db, async transaction => {
-        const snapshot = await transaction.get(settingsRef);
-        const settings = snapshot.exists() ? snapshot.data() : {};
-        const next = Math.max(1, Number(settings.activeOrderSequence || 1)) + 1;
-        const sequenceDate = String(settings.activeOrderSequenceDate || window.stockAppGetOrderSequenceDate());
-        sequenceDateForClear = sequenceDate;
-        transaction.set(settingsRef, {activeOrderSequence:next, activeOrderSequenceDate:sequenceDate}, {merge:true});
-        return next;
-      });
-      activeOrderSequenceDate = sequenceDateForClear;
       for (let start = 0; start < ordersToMove.length; start += 20) {
         const chunk = ordersToMove.slice(start, start + 20);
         const batch = writeBatch(db);
@@ -7646,7 +8261,7 @@ window.firebaseData = {
           if (retainedItems.length) {
             const updatedRemaining = {
               ...order,
-              id:window.stockAppFormatRequestId(order.kind, order.type, nextSequence, sequenceDateForClear),
+              id:order.id,
               items:retainedItems
             };
             batch.set(doc(db, "orders", recordId), updatedRemaining);
@@ -7662,7 +8277,7 @@ window.firebaseData = {
         remainingOrders.push(...chunkRemainingOrders);
         processedOrderIds.push(...chunkProcessedIds);
       }
-      return {clearedOrders, remainingOrders, nextSequence};
+      return {clearedOrders, remainingOrders};
     } catch (error) {
       error.clearedOrders = clearedOrders;
       error.remainingOrders = remainingOrders;
@@ -7675,6 +8290,9 @@ window.firebaseData = {
 };
 
 function clearListeners() {
+  resetSalesReport();
+  betaResetSettingsReady=false;betaResetActive=false;betaResetAt=0;betaResetState="";betaResetPreview=null;betaResetBusy=false;billingIdReservation=null;
+  adminHistoryClearedAt = 0;
   historySearchCache = null;
   lastAppliedOrderRows = null;
   lastAppliedHistorySettings = null;
@@ -7737,13 +8355,17 @@ async function startWorkspace(user, role, profileData = {}) {
   updateBillingSubmitButton();
   updateReturnSubmitButton();
   const data = {orders: [], settings: {}, settingsReady: false};
+  let resolveSettings,rejectSettings;
+  const firstSettings=new Promise((resolve,reject)=>{resolveSettings=resolve;rejectSettings=reject;});
+  firstSettings.catch(()=>{});
   const publish = () => window.stockAppApplyFirebaseData(data);
   listenCollection("orders", rows => { data.orders = rows; publish(); });
   unsubscribeData.push(onSnapshot(doc(db, "appSettings", "history"), snapshot => {
     data.settings = snapshot.exists() ? snapshot.data() : {};
     data.settingsReady = true;
-    publish();
+    publish();resolveSettings();
   }, error => {
+    rejectSettings(error);
     console.error("Could not load app settings:", error);
     window.stockAppShowLogin("Unable to load settings. Check the Firestore rules in your project.");
   }));
@@ -7769,7 +8391,11 @@ async function startWorkspace(user, role, profileData = {}) {
   products = catalogProducts.map(item => ({...item,stock:0,stockReady:false}));
   stockCacheTimes.clear();
   window.productDataReady = true;
-  window.stockAppSetRole(role, user.email, profileData, user.uid);
+  let settingsWaitTimer;
+  try{await Promise.race([firstSettings,new Promise((_,reject)=>{settingsWaitTimer=setTimeout(()=>reject(new Error("Could not load workspace settings.")),15000);})]);}
+  finally{clearTimeout(settingsWaitTimer);}
+  if(auth.currentUser?.uid!==user.uid)return;
+  await window.stockAppSetRole(role, user.email, profileData, user.uid);
   publish();
   try {
     dashboardStockSummary = {...await window.firebaseData.getStockSummary(), loaded:true};
@@ -7790,9 +8416,11 @@ onAuthStateChanged(auth, async user => {
     cart = [];
     returnCart = [];
     billingCart = [];
+    billingDraftId = "";
+    billingIdReservation=null;
     cashMemoDraft = null;
     closeCashMemo();
-    ["billingCustomerName","billingCustomerAddress","billingCustomerContact"].forEach(id=>document.getElementById(id).value="");
+    ["billingLocation","billingCustomerName","billingCustomerAddress","billingCustomerContact"].forEach(id=>document.getElementById(id).value="");
     billingQuantityDrafts.clear();
     billingSubmittedAndLocked = false;
     billingSubmissionInProgress = false;
