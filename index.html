@@ -1724,6 +1724,8 @@ td.management-current-stock { font-weight:400; }
 #stockApp main #report .report-table tbody tr.report-return-row:hover { background:#fee2e2; }
 #stockApp main #inventory .unit-price-editor button[id^="saveUnitPrice-"],
 #stockApp main #inventory .unit-price-editor button[id^="saveUnitPrice-"]:disabled { color:#ffeb55 !important; -webkit-text-fill-color:#ffeb55 !important; }
+#stockApp main #inventory .unit-price-editor button[id^="editUnitPrice-"] { color:#fff !important; -webkit-text-fill-color:#fff !important; }
+#stockApp main #inventory .unit-price-editor button[id^="editUnitPrice-"]:disabled { color:#475569 !important; -webkit-text-fill-color:#475569 !important; }
 #stockApp main #report .report-filters { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
 #stockApp main #report .report-notice { padding:8px 10px; border:1px solid #b6c8e4; border-radius:6px; background:#e4edfb; margin:0 0 10px; color:#172554; }
 #stockApp main #report .report-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:0 0 10px; }
@@ -1751,11 +1753,19 @@ td.management-current-stock { font-weight:400; }
 #stockApp main #report .report-daily-table :is(th,td):first-child:not([colspan]) { white-space:nowrap; overflow-wrap:normal; letter-spacing:normal; word-spacing:normal; }
 #stockApp main #report .report-daily-table :is(th,td):nth-child(3),
 #stockApp main #report .report-daily-table :is(th,td):nth-child(4) { text-align:center; }
-#stockApp main #report .report-daily-table { min-width:600px; }
+#stockApp main #report .report-daily-table { min-width:750px; }
+#stockApp main #report .report-daily-table :is(th,td):nth-child(5) { text-align:right; }
+#stockApp main #report .report-daily-table :is(th,td):nth-child(6),
+#stockApp main #report .report-daily-table .payment-summary { text-align:center; vertical-align:middle; }
+#stockApp main #report .report-daily-table .payment-summary strong,
+#stockApp main #report .report-daily-table .payment-summary span { display:block; }
+#stockApp main #report .report-daily-table .payment-summary strong { font-weight:700; }
+#stockApp main #report .report-daily-table .payment-summary { background:#f8fafc; }
+#stockApp main #report .report-daily-table .report-return-row .payment-summary { background:#fff1f1; }
 #stockApp main #report .report-table tfoot th { background:#dfebfb; font-weight:700; }
 #stockApp main #report #reportFileStatus a,#stockApp main #report #reportFileStatus button { margin:6px 7px 0 0; display:inline-block; }
 @media (max-width:900px) { #stockApp main #report .report-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-@media (max-width:520px) { #stockApp main #report .report-filters { display:grid; grid-template-columns:auto minmax(0,1fr); } #stockApp main #report .report-table { min-width:480px; } #stockApp main #report .report-daily-table { min-width:600px; } #stockApp main #report .report-metric strong { font-size:17px; } }
+@media (max-width:520px) { #stockApp main #report .report-filters { display:grid; grid-template-columns:auto minmax(0,1fr); } #stockApp main #report .report-table { min-width:480px; } #stockApp main #report .report-daily-table { min-width:750px; } #stockApp main #report .report-metric strong { font-size:17px; } }
 
 </style>
 </head>
@@ -2085,7 +2095,12 @@ td.management-current-stock { font-weight:400; }
             <option value="GODOWN">GODOWN</option>
             <option value="SHOP">SHOP</option>
         </select>
-
+        <label for="orderPaymentMode" style="display:block;margin-top:10px">Mode of Payment</label>
+        <select id="orderPaymentMode" class="full-width" required onchange="updateOrderSubmitButton();saveUserOrderDraft()">
+            <option value="">Select Mode of Payment</option>
+            <option value="Online">Online</option>
+            <option value="Cash">Cash</option>
+        </select>
 
     </div>
 
@@ -2145,6 +2160,12 @@ td.management-current-stock { font-weight:400; }
     <label for="billingLocation" style="display:block;margin-bottom:4px">Order From</label>
     <select id="billingLocation" class="full-width" required onchange="cashMemoDraft=null;closeCashMemo();updateBillingSubmitButton();saveUserOrderDraft()" style="margin-bottom:10px">
         <option value="">Select Order From</option><option value="SHOP">SHOP</option><option value="GODOWN">GODOWN</option>
+    </select>
+    <label for="billingPaymentMode" style="display:block;margin-bottom:4px">Mode of Payment</label>
+    <select id="billingPaymentMode" class="full-width" required onchange="updateBillingSubmitButton();saveUserOrderDraft()" style="margin-bottom:10px">
+        <option value="">Select Mode of Payment</option>
+        <option value="Online">Online</option>
+        <option value="Cash">Cash</option>
     </select>
     <div id="billingCustomerField">
         <label>Customer Name</label>
@@ -2380,13 +2401,13 @@ td.management-current-stock { font-weight:400; }
                 </div></details>
             </div>
         </div>
-        <div class="table-wrap"><table class="report-table report-daily-table"><colgroup><col style="width:27%"><col style="width:31%"><col style="width:14%"><col style="width:10%"><col style="width:18%"></colgroup><thead><tr><th>Order ID</th><th>Customer / Order From</th><th>Item Code</th><th>QTY</th><th>Amount (₹)</th></tr></thead><tbody id="reportDailyRows"></tbody><tfoot><tr><th colspan="4">Net Total</th><th id="reportDailyTotal">—</th></tr></tfoot></table></div>
+        <div class="table-wrap"><table class="report-table report-daily-table"><colgroup><col style="width:24%"><col style="width:27%"><col style="width:12%"><col style="width:8%"><col style="width:14%"><col style="width:15%"></colgroup><thead><tr><th>Order ID</th><th>Customer / Order From</th><th>Item Code</th><th>QTY</th><th>Amount (₹)</th><th>Online/Cash</th></tr></thead><tbody id="reportDailyRows"></tbody><tfoot><tr><th colspan="5">Net Total</th><th id="reportDailyTotal">—</th></tr></tfoot></table></div>
         <div id="reportFileStatus" class="small" role="status" aria-live="polite"></div>
     </div>
     <div class="card"><h3>Monthly Sales</h3>
         <div class="table-wrap"><table class="report-table"><thead><tr><th>Date</th><th>Orders</th><th>Sales (₹)</th><th>Returns (₹)</th><th>Net Amount (₹)</th></tr></thead><tbody id="reportMonthlyRows"></tbody><tfoot><tr><th>Monthly Total</th><th id="reportMonthlyCount">—</th><th id="reportMonthlySalesTotal">—</th><th id="reportMonthlyReturnTotal" class="report-negative">—</th><th id="reportMonthlyTotal">—</th></tr></tfoot></table></div>
     </div>
-    <p class="small">Sales amounts are recorded selling values less GODOWN customer returns, not payment receipts. Returns use the saved product price at Stock IN. Reports include eligible transactions completed after this reporting update; older sales without stored price or location are not reconstructed. Missing prices are flagged, not counted as zero.</p>
+    <p class="small">Sales amounts are recorded selling values less GODOWN customer returns, not verified payment receipts. Online/Cash is the selected payment mode; older orders without a recorded mode are marked Not recorded. Returns use the saved product price at Stock IN. Reports include eligible transactions completed after this reporting update; older sales without stored price or location are not reconstructed. Missing prices are flagged, not counted as zero.</p>
 </section>
 
 </main>
@@ -2731,8 +2752,10 @@ function saveUserOrderDraft() {
         const draft = {
             orderType: document.getElementById("orderType")?.value || "Shop Order",
             customerName: document.getElementById("customerName")?.value || "",
+            orderPaymentMode: document.getElementById("orderPaymentMode")?.value || "",
             billingDraftId,
             billingLocation: document.getElementById("billingLocation")?.value || "",
+            billingPaymentMode: document.getElementById("billingPaymentMode")?.value || "",
             billingCustomerName: document.getElementById("billingCustomerName")?.value || "",
             billingCustomerAddress: document.getElementById("billingCustomerAddress")?.value || "",
             billingCustomerContact: document.getElementById("billingCustomerContact")?.value || "",
@@ -2780,7 +2803,7 @@ function restoreUserOrderDraft() {
     billingSubmissionInProgress = false;
     document.getElementById("orderType").value = "Shop Order";
     document.getElementById("returnType").value = "Shop Return";
-    ["customerName","returnCustomerName","billingLocation","billingCustomerName","billingCustomerAddress","billingCustomerContact"].forEach(id=>document.getElementById(id).value="");
+    ["customerName","orderPaymentMode","returnCustomerName","billingLocation","billingPaymentMode","billingCustomerName","billingCustomerAddress","billingCustomerContact"].forEach(id=>document.getElementById(id).value="");
     try {
         let draft = JSON.parse(localStorage.getItem(key) || "null");
         if(draft&&betaResetAt>0&&Number(draft.workspaceEpoch||0)!==betaResetAt){localStorage.removeItem(key);draft=null;}
@@ -2792,6 +2815,7 @@ function restoreUserOrderDraft() {
                 billingDraftId = billingCart.length && isUniqueBillingOrderId(draft.billingDraftId) ? draft.billingDraftId : "";
                 const savedLocation=String(draft.billingLocation || "").trim().toUpperCase();
                 document.getElementById("billingLocation").value=isValidOrderFrom(savedLocation)?savedLocation:"";
+                document.getElementById("billingPaymentMode").value=normalizePaymentMode(draft.billingPaymentMode);
             }
             const legacyBilling = canAccessBilling() && !Array.isArray(draft.billingCart) && draft.orderType === "Customer Order" && cart.length > 0;
             if (legacyBilling) {
@@ -2803,6 +2827,7 @@ function restoreUserOrderDraft() {
                 if (["Shop Order","Customer Order"].includes(draft.orderType)) document.getElementById("orderType").value = draft.orderType;
                 const savedOrderFrom = String(draft.customerName || "").trim().toUpperCase();
                 document.getElementById("customerName").value = isValidOrderFrom(savedOrderFrom) ? savedOrderFrom : "";
+                document.getElementById("orderPaymentMode").value=normalizePaymentMode(draft.orderPaymentMode);
                 if (canAccessBilling()) {
                     document.getElementById("billingCustomerName").value = String(draft.billingCustomerName || "");
                     document.getElementById("billingCustomerAddress").value = String(draft.billingCustomerAddress || "");
@@ -3738,6 +3763,10 @@ async function downloadCurrentStock() {
 // ORDER PAGE
 // ======================================
 
+function normalizePaymentMode(value){
+    const v=String(value||"").trim().toLowerCase();
+    return v==="online"?"Online":v==="cash"?"Cash":"";
+}
 function isValidOrderFrom(value) {
     return value === "GODOWN" || value === "SHOP";
 }
@@ -3751,6 +3780,7 @@ function toggleCustomer() {
 
     if (type !== "Customer Order") {
         document.getElementById("customerName").value = "";
+        document.getElementById("orderPaymentMode").value = "";
 
     }
     clearSearchInput("orderSearch", false);
@@ -4069,7 +4099,7 @@ function updateOrderSubmitButton() {
     button.classList.toggle("green", submitted);
     button.classList.toggle("yellow", !submitted);
     button.textContent = submitted ? (customerOrder ? "Confirmed ✓" : "Submitted ✓") : (customerOrder ? "Confirm Order" : "Submit Order");
-    button.disabled = !window.ordersDataReady || submitted || orderSubmissionInProgress || cart.length === 0 || cart.some(item => !item.stockReady) || !orderSequenceReady || (customerOrder && !isValidOrderFrom(document.getElementById("customerName")?.value));
+    button.disabled = !window.ordersDataReady || submitted || orderSubmissionInProgress || cart.length === 0 || cart.some(item => !item.stockReady) || !orderSequenceReady || (customerOrder && (!isValidOrderFrom(document.getElementById("customerName")?.value)||!normalizePaymentMode(document.getElementById("orderPaymentMode")?.value)));
 }
 
 function updateQty(i, value, control = null) {
@@ -4274,6 +4304,7 @@ function updateBillingSubmitButton() {
     if (!button) return;
     const customerOrder = true;
     const locationReady = isValidOrderFrom(document.getElementById("billingLocation")?.value);
+    const paymentReady = Boolean(normalizePaymentMode(document.getElementById("billingPaymentMode")?.value));
     const submitted = billingSubmittedAndLocked;
     const pricesReady = billingCart.every(item => item.unitPrice != null && Number.isFinite(Number(item.unitPrice)) && Number(item.unitPrice) >= 0);
     button.classList.toggle("green", submitted);
@@ -4284,7 +4315,7 @@ function updateBillingSubmitButton() {
         closeCashMemo();
     }
     const memoReady = customerOrder && cashMemoDraft && cashMemoDraft.signature === getCashMemoSignature();
-    button.disabled = !locationReady || !canAccessBilling() || !window.ordersDataReady || submitted || billingSubmissionInProgress || billingCart.length === 0 || billingCart.some(item => !item.stockReady) || !orderSequenceReady || (customerOrder && (!pricesReady || !memoReady));
+    button.disabled = !locationReady || !paymentReady || !canAccessBilling() || !window.ordersDataReady || submitted || billingSubmissionInProgress || billingCart.length === 0 || billingCart.some(item => !item.stockReady) || !orderSequenceReady || (customerOrder && (!pricesReady || !memoReady));
 
     const status = document.getElementById("billingStatus");
     if (status) {
@@ -4292,6 +4323,7 @@ function updateBillingSubmitButton() {
         status.textContent = submitted ? "Billing confirmed." : !billingCart.length ? "" :
             !window.ordersDataReady || !orderSequenceReady || billingCart.some(item=>!item.stockReady) ? "Checking order and product data…" :
             !locationReady ? "Select Order From: SHOP or GODOWN." :
+            !paymentReady ? "Select Mode of Payment: Online or Cash." :
             !document.getElementById("billingCustomerName").value.trim() ? "Enter the customer name." :
             missing.length ? "Set the Unit Price in Stock Record for: "+missing.map(item=>item.name+" ("+item.id+")").join(", ") :
             !memoReady ? "Generate the cash memo to enable Confirm Order." : "Cash memo ready. Confirm the order when finished.";
@@ -4300,7 +4332,7 @@ function updateBillingSubmitButton() {
     const memoButton = document.getElementById("generateCashMemoButton");
     if (memoButton) {
         memoButton.hidden = !customerOrder;
-        memoButton.disabled = !locationReady || !canAccessBilling() || !window.ordersDataReady || billingCart.some(item=>!item.stockReady) || billingCart.length === 0 || billingSubmissionInProgress || billingSubmittedAndLocked || !orderSequenceReady || !document.getElementById("billingCustomerName")?.value.trim() || !pricesReady;
+        memoButton.disabled = !locationReady || !paymentReady || !canAccessBilling() || !window.ordersDataReady || billingCart.some(item=>!item.stockReady) || billingCart.length === 0 || billingSubmissionInProgress || billingSubmittedAndLocked || !orderSequenceReady || !document.getElementById("billingCustomerName")?.value.trim() || !pricesReady;
     }
 }
 
@@ -4615,11 +4647,13 @@ async function submitOrder() {
     let type = document.getElementById("orderType").value;
 
     const customer = type === "Customer Order" ? document.getElementById("customerName").value : "";
+    const paymentMode=type==="Customer Order"?normalizePaymentMode(document.getElementById("orderPaymentMode").value):"";
 
     if (type === "Customer Order" && !isValidOrderFrom(customer)) {
         alert("Select Order From: GODOWN or SHOP.");
         return;
     }
+    if(type==="Customer Order"&&!paymentMode){alert("Select Mode of Payment: Online or Cash.");return;}
     const lockedOrderItems = cart.filter(item =>
         isProductLockedForManagement(item.id, "order", type)
     );
@@ -4647,6 +4681,7 @@ async function submitOrder() {
 
         type,
         customer,
+        ...(type==="Customer Order"?{paymentMode}:{}),
 
 
         ...currentSubmitterFields(),
@@ -4686,6 +4721,7 @@ async function submitOrder() {
 
     cart = [];
     orderQuantityDrafts.clear();
+    document.getElementById("orderPaymentMode").value="";
 
     renderCart();
 
@@ -4716,6 +4752,8 @@ async function submitBillingOrder() {
     const type = "Customer Order";
     const billingLocation=String(document.getElementById("billingLocation").value || "").trim().toUpperCase();
     if(!isValidOrderFrom(billingLocation)){alert("Select Order From: SHOP or GODOWN.");return;}
+    const paymentMode=normalizePaymentMode(document.getElementById("billingPaymentMode").value);
+    if(!paymentMode){alert("Select Mode of Payment: Online or Cash.");return;}
 
     let customer = document.getElementById("billingCustomerName")
         .value.trim();
@@ -4762,6 +4800,7 @@ async function submitBillingOrder() {
         type,
         orderSource:"billing",
         billingLocation,
+        paymentMode,
         customer,
         ...(type === "Customer Order" ? {
             customerAddress: String(document.getElementById("billingCustomerAddress").value || "").trim(),
@@ -4807,7 +4846,7 @@ async function submitBillingOrder() {
     billingCart = [];
     billingDraftId = "";
     billingIdReservation=null;
-    ["billingLocation","billingCustomerName","billingCustomerAddress","billingCustomerContact"].forEach(id=>document.getElementById(id).value="");
+    ["billingLocation","billingPaymentMode","billingCustomerName","billingCustomerAddress","billingCustomerContact"].forEach(id=>document.getElementById(id).value="");
     cashMemoDraft = null;
     closeCashMemo();
     billingQuantityDrafts.clear();
@@ -6729,6 +6768,7 @@ async function generateCashMemo() {
     const address=String(document.getElementById("billingCustomerAddress")?.value||"").trim();
     const contact=String(document.getElementById("billingCustomerContact")?.value||"").trim();
     if(!isValidOrderFrom(document.getElementById("billingLocation")?.value)){alert("Select Order From: SHOP or GODOWN.");return;}
+    if(!normalizePaymentMode(document.getElementById("billingPaymentMode")?.value)){alert("Select Mode of Payment: Online or Cash.");return;}
     if(!customer){alert("Enter customer name before generating the cash memo.");return;}
     if(!billingCart.length){alert("Add at least one item before generating the cash memo.");return;}
     if(billingCart.some(item=>!item.stockReady)){alert("Wait for live product stock to load.");return;}
@@ -7129,7 +7169,7 @@ function makeReportSaleFields(order,item,product,qty,at){
     const price=reportPricePaise(bill?item.unitPrice:product.unitPrice);
     const amount=price===null?null:price*qty*(isReturn?-1:1);
     const missing=amount===null || !Number.isSafeInteger(amount);
-    return {reportSaleDate:reportDayKey(at),reportSaleSource:isReturn?"Customer Return":bill?"Billings":"Customer Order",reportSaleLocation:"GODOWN",reportSaleUnitPricePaise:price,reportSaleAmountPaise:missing?0:amount,reportSaleMissing:missing?1:0};
+    return {reportSaleDate:reportDayKey(at),reportSaleSource:isReturn?"Customer Return":bill?"Billings":"Customer Order",reportSaleLocation:"GODOWN",reportSaleUnitPricePaise:price,reportSaleAmountPaise:missing?0:amount,reportSaleMissing:missing?1:0,...(!isReturn&&normalizePaymentMode(order.paymentMode)?{reportPaymentMode:normalizePaymentMode(order.paymentMode)}:{})};
 }
 function makeReportShopFields(order,product,qty,at){
     if(order.kind==="return"||order.type!=="Shop Order")return {};
@@ -7149,11 +7189,24 @@ function reportItemRows(rows){
         const at=Number(e.completedAtValue||0),qty=Number(e.qty);
         if(!groups.has(key))groups.set(key,{id,at,items:[]});
         const group=groups.get(key);group.at=Math.min(group.at,at);
-        group.items.push({day:e.reportSaleDate,id,customer:e.reportSaleSource==="Billings"?(e.customer||"—"):isReturn?"GODOWN (Return)":"GODOWN",code:String(e.productId??"—"),qty:Number.isFinite(qty)?qty:"—",isReturn,paise:Number(e.reportSaleAmountPaise)||0,missing:Number(e.reportSaleMissing)||0,at});
+        group.items.push({groupKey:key,paymentMode:normalizePaymentMode(e.reportPaymentMode),day:e.reportSaleDate,id,customer:e.reportSaleSource==="Billings"?(e.customer||"—"):isReturn?"GODOWN (Return)":"GODOWN",code:String(e.productId??"—"),qty:Number.isFinite(qty)?qty:"—",isReturn,paise:Number(e.reportSaleAmountPaise)||0,missing:Number(e.reportSaleMissing)||0,at});
     }
-    return [...groups.values()].sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id)).flatMap(g=>g.items.sort((a,b)=>a.at-b.at||a.code.localeCompare(b.code,undefined,{numeric:true})));
+    return [...groups.values()].sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id)).flatMap(g=>{
+        const items=g.items.sort((a,b)=>a.at-b.at||a.code.localeCompare(b.code,undefined,{numeric:true}));
+        const total=reportTotals(items),modes=new Set(items.map(item=>item.paymentMode));
+        const mode=items[0].isReturn?"Return":modes.size===1&&items[0].paymentMode?items[0].paymentMode:modes.size>1&&![...modes].includes("")?"Mixed":"Not recorded";
+        return items.map((item,index)=>({...item,groupIndex:index,groupSize:items.length,groupPaise:total.paise,groupMissing:total.missing,groupPaymentMode:mode}));
+    });
 }
 function reportLineAmount(row){return row.missing?"Price missing":reportMoney(row.paise);}
+function reportPaymentAmount(row){
+    return row.groupMissing===row.groupSize?"Price missing":reportAmountLabel(row.groupPaise,row.groupMissing);
+}
+function reportPaymentLabel(row){return "("+row.groupPaymentMode+")";}
+function reportPaymentCell(row){
+    if(row.groupIndex!==0)return "";
+    return `<td class="payment-summary" rowspan="${row.groupSize}"><strong>${escapeHTML(reportPaymentAmount(row))}</strong><span>${escapeHTML(reportPaymentLabel(row))}</span></td>`;
+}
 function reportGroupOrders(rows){
     const groups=new Map();
     for(const e of rows){
@@ -7272,7 +7325,7 @@ async function loadSalesReport(force=false){
             const daily=reportItemRows(dayRows),dt=reportTotals(daily);
             displayAmount("reportDailyValue",dt,"Daily sales");
             setReportAmount("reportDailyTotal",dt.paise,dt.missing);
-            document.getElementById("reportDailyRows").innerHTML=daily.map(r=>`<tr${r.isReturn?' class="report-return-row"':""}><td>${escapeHTML(r.id)}</td><td>${escapeHTML(r.customer)}</td><td>${escapeHTML(r.code)}</td><td>${escapeHTML(String(r.qty))}</td><td>${escapeHTML(reportLineAmount(r))}</td></tr>`).join("")||'<tr><td colspan="5">No recorded GODOWN sales or returns for this day.</td></tr>';
+            document.getElementById("reportDailyRows").innerHTML=daily.map(r=>`<tr${r.isReturn?' class="report-return-row"':""}><td>${escapeHTML(r.id)}</td><td>${escapeHTML(r.customer)}</td><td>${escapeHTML(r.code)}</td><td>${escapeHTML(String(r.qty))}</td><td>${escapeHTML(reportLineAmount(r))}</td>${reportPaymentCell(r)}</tr>`).join("")||'<tr><td colspan="6">No recorded GODOWN sales or returns for this day.</td></tr>';
             // Prepare files independently of the monthly/yearly database queries.
             return prepareSalesReportFiles({day,daily,dt},valid);
         }),
@@ -7290,7 +7343,7 @@ async function loadSalesReport(force=false){
         update("Yearly shop value",reportCached("shopyear:"+year,()=>window.firebaseData.getShopValueReport(year+"-01-01",(Number(year)+1)+"-01-01"),force),data=>displayAmount("reportYearlyShopValue",data,"Yearly shop value"))
     ]);
     if(valid()){
-        if(!document.getElementById("reportDailyRows").innerHTML)document.getElementById("reportDailyRows").innerHTML='<tr><td colspan="5">Daily sales could not load. Press Refresh.</td></tr>';
+        if(!document.getElementById("reportDailyRows").innerHTML)document.getElementById("reportDailyRows").innerHTML='<tr><td colspan="6">Daily sales could not load. Press Refresh.</td></tr>';
         if(!document.getElementById("reportMonthlyRows").innerHTML)document.getElementById("reportMonthlyRows").innerHTML='<tr><td colspan="5">Monthly sales could not load. Press Refresh.</td></tr>';
         document.getElementById("reportStatus").textContent=(problems.length?"Some report sections could not load: "+problems.join(" · ")+". Press Refresh. ":"Loaded "+new Date().toLocaleTimeString("en-IN")+". ")+(missingAmounts.length?"Partial totals (missing prices): "+missingAmounts.join(", ")+". ":"")+(fallbacks.length?"Calculated "+fallbacks.join(", ")+" from recorded movements (additional reads). ":"")+"Refresh to check for new sales, returns and shop transfers.";
     }
@@ -7307,15 +7360,41 @@ function salesReportWrap(ctx,text,max){
     }
     if(line||!lines.length)lines.push(line);return lines;
 }
+function paginateDailyReportRows(rows,size=20){
+    const pages=[];let current=[];
+    for(let i=0;i<rows.length;){
+        let j=i+1;while(j<rows.length&&rows[j].groupKey===rows[i].groupKey)j++;
+        const group=rows.slice(i,j);i=j;
+        if(current.length&&current.length+group.length>size){pages.push(current);current=[];}
+        for(let k=0;k<group.length;k+=size){
+            const part=group.slice(k,k+size);
+            if(part.length===size){if(current.length){pages.push(current);current=[];}pages.push(part);}
+            else current.push(...part);
+        }
+    }
+    if(current.length)pages.push(current);
+    return pages;
+}
 function renderSalesReportCanvas(data,rows,page,count){
     const canvas=document.createElement("canvas");canvas.width=1440;canvas.height=100;
     let c=canvas.getContext("2d");c.font="25px Arial";
-    const widths=[350,420,170,130,270],total=widths.reduce((a,b)=>a+b,0);
+    const widths=[300,330,150,100,210,250],total=widths.reduce((a,b)=>a+b,0),base=total-widths[5];
     const records=rows.map(r=>{
         const values=[r.id,r.customer,r.code,String(r.qty),reportLineAmount(r)];
         const lines=values.map((v,i)=>salesReportWrap(c,v,widths[i]-28));
-        return {lines,h:Math.max(...lines.map(l=>l.length))*32+22,isReturn:r.isReturn};
+        return {r,lines,h:Math.max(54,...lines.map(l=>l.length*32+22))};
     });
+    const groups=[];
+    for(let i=0;i<records.length;){
+        let j=i+1;while(j<records.length&&records[j].r.groupKey===records[i].r.groupKey)j++;
+        const first=records[i].r,continued=first.groupIndex>0;
+        c.font="bold 25px Arial";const payment=continued?["Continued"]:salesReportWrap(c,reportPaymentAmount(first),widths[5]-28);
+        c.font="23px Arial";const mode=continued?[]:salesReportWrap(c,reportPaymentLabel(first),widths[5]-28);
+        const minHeight=(payment.length+mode.length)*30+20,h=records.slice(i,j).reduce((sum,r)=>sum+r.h,0);
+        if(h<minHeight)records[i].h+=minHeight-h;
+        groups.push({start:i,end:j,payment,mode,isReturn:first.isReturn});
+        i=j;
+    }
     const height=250+records.reduce((s,r)=>s+r.h,0)+140;
     canvas.height=height;c=canvas.getContext("2d");
     c.fillStyle="#fff";c.fillRect(0,0,canvas.width,height);
@@ -7325,26 +7404,37 @@ function renderSalesReportCanvas(data,rows,page,count){
     c.fillText("Page "+page+" of "+count,50,184);
     let y=204;
     const draw=(lines,h,fill,bold,red=false)=>{
-        let x=50;c.fillStyle=fill;c.fillRect(x,y,total,h);c.strokeStyle="#b6c4d7";c.lineWidth=1;
+        let x=50;c.fillStyle=fill;c.fillRect(x,y,lines.length===6?total:base,h);c.strokeStyle="#b6c4d7";c.lineWidth=1;
         c.font=(bold||red?"bold ":"")+"25px Arial";c.fillStyle=red?"#b91c1c":"#172554";
-        lines.forEach((ls,i)=>{c.strokeRect(x,y,widths[i],h);c.textAlign=i===4?"right":i===2||i===3?"center":"left";
-            ls.forEach((l,j)=>c.fillText(l,i===4?x+widths[i]-14:i===2||i===3?x+widths[i]/2:x+14,y+35+j*32));x+=widths[i];});
+        lines.forEach((ls,i)=>{c.strokeRect(x,y,widths[i],h);c.textAlign=i===4?"right":i===2||i===3||i===5?"center":"left";
+            ls.forEach((l,j)=>c.fillText(l,i===4?x+widths[i]-14:i===2||i===3||i===5?x+widths[i]/2:x+14,y+35+j*32));x+=widths[i];});
         c.textAlign="left";y+=h;
     };
-    draw([["Order ID"],["Customer / Order From"],["Item Code"],["QTY"],["Amount (₹)"]],58,"#dbe5f2",true);
-    records.forEach((r,i)=>draw(r.lines,r.h,r.isReturn?"#fff1f1":i%2?"#f1f5f9":"#fff",false,r.isReturn));
+    draw([["Order ID"],["Customer / Order From"],["Item Code"],["QTY"],["Amount (₹)"],["Online/Cash"]],58,"#dbe5f2",true);
+    for(const group of groups){
+        const startY=y;
+        for(let i=group.start;i<group.end;i++){
+            const item=records[i];draw(item.lines,item.h,item.r.isReturn?"#fff1f1":i%2?"#f1f5f9":"#fff",false,item.r.isReturn);
+        }
+        const h=y-startY,x=50+base;
+        c.fillStyle=group.isReturn?"#fff1f1":"#f8fafc";c.fillRect(x,startY,widths[5],h);c.strokeStyle="#b6c4d7";c.strokeRect(x,startY,widths[5],h);
+        c.fillStyle=group.isReturn?"#b91c1c":"#172554";c.textAlign="center";
+        let lineY=startY+(h-(group.payment.length+group.mode.length)*30)/2+24;
+        c.font="bold 25px Arial";group.payment.forEach(t=>{c.fillText(t,x+widths[5]/2,lineY);lineY+=30;});
+        c.font="23px Arial";group.mode.forEach(t=>{c.fillText(t,x+widths[5]/2,lineY);lineY+=30;});c.textAlign="left";
+    }
     c.fillStyle="#dbe5f2";c.fillRect(50,y,total,64);c.fillStyle="#172554";c.font="bold 27px Arial";
     c.fillText("Daily net total · "+data.daily.length+" item lines",66,y+42);c.textAlign="right";if(data.dt.paise<0)c.fillStyle="#b91c1c";c.fillText(reportAmountLabel(data.dt.paise,data.dt.missing),50+total-14,y+42);c.textAlign="left";c.fillStyle="#172554";
-    c.font="21px Arial";c.fillText("Net recorded selling value; payment receipts are not tracked.",50,y+96);return canvas;
+    c.font="21px Arial";c.fillText("Payment mode is recorded; receipt of money is not verified.",50,y+96);return canvas;
 }
 async function prepareSalesReportFiles(data,valid){
     const status=document.getElementById("reportFileStatus");
     if(!data.daily.length){status.textContent="No orders to export.";return;}
     try{
-        const png=[],pages=[],size=20,count=Math.ceil(data.daily.length/size),stem="Daily_Sales_"+data.day;
+        const png=[],pages=[],reportPages=paginateDailyReportRows(data.daily),count=reportPages.length,stem="Daily_Sales_"+data.day;
         for(let p=0;p<count;p++){
             if(!valid())return;
-            const canvas=renderSalesReportCanvas(data,data.daily.slice(p*size,(p+1)*size),p+1,count);
+            const canvas=renderSalesReportCanvas(data,reportPages[p],p+1,count);
             const image=await canvasBlob(canvas,"image/png"),jpeg=await canvasBlob(canvas,"image/jpeg",.94);
             png.push(new File([image],stem+(count>1?"_Page_"+(p+1):"")+".png",{type:"image/png"}));
             pages.push({width:canvas.width,height:canvas.height,jpeg:new Uint8Array(await jpeg.arrayBuffer())});
@@ -7433,7 +7523,7 @@ function applyBetaResetSettings(settings){
         invalidateSalesReport();resetSalesReport();
         document.getElementById("orderType").value="Shop Order";
         document.getElementById("returnType").value="Shop Return";
-        ["customerName","returnCustomerName","billingLocation","billingCustomerName","billingCustomerAddress","billingCustomerContact"].forEach(id=>document.getElementById(id).value="");
+        ["customerName","orderPaymentMode","returnCustomerName","billingLocation","billingPaymentMode","billingCustomerName","billingCustomerAddress","billingCustomerContact"].forEach(id=>document.getElementById(id).value="");
         toggleCustomer();toggleReturnCustomer();renderCart();renderReturnCart();renderBillingCart();
     }
     updateBetaResetPanel();
@@ -7746,6 +7836,7 @@ window.firebaseData = {
   createOrder: async order => {
     if(betaResetActive||!auth.currentUser||auth.currentUser.uid!==signedInIdentity.uid)throw new Error("Sign in again after reset.");
     const prefix=requestIdPrefix(order),day=reportDayKey(order.createdAtValue),recordId=order.recordId,epoch=betaResetAt;
+    if(order.kind!=="return"&&order.type==="Customer Order"&&!normalizePaymentMode(order.paymentMode))throw new Error("Select Mode of Payment: Online or Cash.");
     const ref=doc(db,"orders",recordId),settingsRef=doc(db,"appSettings","history");
     return runTransaction(db,async tx=>{
       const [existing,snap]=await Promise.all([tx.get(ref),tx.get(settingsRef)]);
@@ -8494,7 +8585,7 @@ onAuthStateChanged(auth, async user => {
     billingIdReservation=null;
     cashMemoDraft = null;
     closeCashMemo();
-    ["billingLocation","billingCustomerName","billingCustomerAddress","billingCustomerContact"].forEach(id=>document.getElementById(id).value="");
+    ["billingLocation","billingPaymentMode","billingCustomerName","billingCustomerAddress","billingCustomerContact"].forEach(id=>document.getElementById(id).value="");
     billingQuantityDrafts.clear();
     billingSubmittedAndLocked = false;
     billingSubmissionInProgress = false;
