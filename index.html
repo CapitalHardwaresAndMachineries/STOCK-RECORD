@@ -1762,6 +1762,21 @@ td.management-current-stock { font-weight:400; }
 #stockApp main #report .report-daily-table .payment-summary strong { font-weight:700; }
 #stockApp main #report .report-daily-table .payment-summary { background:#f8fafc; }
 #stockApp main #report .report-daily-table .report-return-row .payment-summary { background:#fff1f1; }
+
+/* A row-spanning payment cell makes Amount the final DOM cell in subsequent
+   item rows. Keep the column divider even when the global last-child rule
+   removes ordinary outside borders; align header, body and total row. */
+#stockApp main #report .report-daily-table thead th:nth-child(5),
+#stockApp main #report .report-daily-table tbody td:nth-child(5):not([colspan]),
+#stockApp main #report .report-daily-table tfoot th:first-child {
+    border-right:1px solid var(--line,#b8c5d3);
+}
+#stockApp main #report .report-daily-table thead th:nth-child(6),
+#stockApp main #report .report-daily-table tbody td.payment-summary,
+#stockApp main #report .report-daily-table tfoot th:last-child {
+    border-left:1px solid var(--line,#b8c5d3);
+}
+
 #stockApp main #report .report-table tfoot th { background:#dfebfb; font-weight:700; }
 #stockApp main #report #reportFileStatus a,#stockApp main #report #reportFileStatus button { margin:6px 7px 0 0; display:inline-block; }
 @media (max-width:900px) { #stockApp main #report .report-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } }
