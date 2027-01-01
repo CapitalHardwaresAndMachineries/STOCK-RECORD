@@ -1748,10 +1748,14 @@ td.management-current-stock { font-weight:400; }
 #stockApp main #report .report-table th:last-child, #stockApp main #report .report-table td:last-child { text-align:right; }
 #stockApp main #report .report-table th:nth-last-child(2), #stockApp main #report .report-table td:nth-last-child(2) { text-align:center; }
 #stockApp main #report .report-table:has(#reportMonthlyRows) :is(th,td):nth-child(n+3) { text-align:right; }
+#stockApp main #report .report-daily-table :is(th,td):first-child:not([colspan]) { white-space:nowrap; overflow-wrap:normal; letter-spacing:normal; word-spacing:normal; }
+#stockApp main #report .report-daily-table :is(th,td):nth-child(3),
+#stockApp main #report .report-daily-table :is(th,td):nth-child(4) { text-align:center; }
+#stockApp main #report .report-daily-table { min-width:600px; }
 #stockApp main #report .report-table tfoot th { background:#dfebfb; font-weight:700; }
 #stockApp main #report #reportFileStatus a,#stockApp main #report #reportFileStatus button { margin:6px 7px 0 0; display:inline-block; }
 @media (max-width:900px) { #stockApp main #report .report-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-@media (max-width:520px) { #stockApp main #report .report-filters { display:grid; grid-template-columns:auto minmax(0,1fr); } #stockApp main #report .report-table { min-width:480px; } #stockApp main #report .report-metric strong { font-size:17px; } }
+@media (max-width:520px) { #stockApp main #report .report-filters { display:grid; grid-template-columns:auto minmax(0,1fr); } #stockApp main #report .report-table { min-width:480px; } #stockApp main #report .report-daily-table { min-width:600px; } #stockApp main #report .report-metric strong { font-size:17px; } }
 
 </style>
 </head>
@@ -2348,9 +2352,9 @@ td.management-current-stock { font-weight:400; }
 <section id="report" class="page" data-admin-only="true" style="display:none">
     <h2>Report</h2>
     <div class="card report-filters">
-        <label for="reportDay">Day</label><input id="reportDay" type="date" onchange="loadSalesReport()">
-        <label for="reportMonth">Month</label><select id="reportMonth" onchange="loadSalesReport()"></select>
-        <label for="reportYear">Year</label><select id="reportYear" onchange="loadSalesReport()"></select>
+        <label for="reportDay">Day</label><input id="reportDay" type="date" onchange="changeReportFilter('day')">
+        <label for="reportMonth">Month</label><select id="reportMonth" onchange="changeReportFilter('month')"></select>
+        <label for="reportYear">Year</label><select id="reportYear" onchange="changeReportFilter('year')"></select>
         <button type="button" onclick="loadSalesReport(true)">Refresh</button>
     </div>
     <div class="report-notice">Sales: GODOWN Customer Orders + Billings − Customer Returns. Value Sent to Shop: completed Shop Orders from all accounts. Completed Stock OUT / IN only.</div>
@@ -2376,7 +2380,7 @@ td.management-current-stock { font-weight:400; }
                 </div></details>
             </div>
         </div>
-        <div class="table-wrap"><table class="report-table"><thead><tr><th>Order ID</th><th>Customer / Order From</th><th>Items</th><th>Amount (₹)</th></tr></thead><tbody id="reportDailyRows"></tbody><tfoot><tr><th colspan="3">Net Total</th><th id="reportDailyTotal">—</th></tr></tfoot></table></div>
+        <div class="table-wrap"><table class="report-table report-daily-table"><colgroup><col style="width:27%"><col style="width:31%"><col style="width:14%"><col style="width:10%"><col style="width:18%"></colgroup><thead><tr><th>Order ID</th><th>Customer / Order From</th><th>Item Code</th><th>QTY</th><th>Amount (₹)</th></tr></thead><tbody id="reportDailyRows"></tbody><tfoot><tr><th colspan="4">Net Total</th><th id="reportDailyTotal">—</th></tr></tfoot></table></div>
         <div id="reportFileStatus" class="small" role="status" aria-live="polite"></div>
     </div>
     <div class="card"><h3>Monthly Sales</h3>
@@ -3844,6 +3848,13 @@ function formatOrderCycleDate(date = new Date()) {
     return `${day}/${month}/${year}`;
 }
 
+function displayRequestId(value){
+    const raw=String(value??"").trim();
+    const i=raw.indexOf("-");
+    if(i<0)return raw;
+    const prefix=raw.slice(0,i).replace(/[\s\u200B-\u200D\uFEFF]/g,"").toUpperCase();
+    return ["SH","SHCS","SHGD","SHRT","CSRT","MMO"].includes(prefix)?prefix+raw.slice(i):raw;
+}
 function requestIdPrefix(order){
     if(order.orderSource==="billing")return "MMO";
     if(order.kind==="return")return order.type==="Customer Return"?"CSRT":"SHRT";
@@ -5102,7 +5113,7 @@ function renderManagementList(containerId, pageMode, panelId) {
             const completed=item.status==="Completed";
             const hasOpenQuantityChange=quantityChangeRequestFor(orderRecordKey(order),item.id)?.status==="Pending";
             return `<tr data-render-key="${escapeHTML(JSON.stringify([orderRecordKey(order),item.id]))}">
-                <td>${escapeHTML(order.id)}</td>
+                <td>${escapeHTML(displayRequestId(order.id))}</td>
                 <td><span class="badge ${isReturn?"badge-return":"badge-order"}">${escapeHTML(order.type)}</span></td>
                 <td>${escapeHTML(submitterLabel(order))} · <span class="management-submitted-date">${escapeHTML(formatDateTime12h(order.createdAtValue||order.date))}</span>${order.orderSource!=="billing"&&isValidOrderFrom(order.customer)?`<br>${order.kind==="return"?"Return From: ":"Order From: "}${escapeHTML(order.customer)}`:""}</td>
                 <td>${escapeHTML(item.id)}</td><td class="important-product-name">${escapeHTML(item.name)}</td>
@@ -5890,7 +5901,7 @@ function renderStaffOrderHistory() {
             return `
             <div class="staff-history-row" data-render-key="${escapeHTML(JSON.stringify([item.orderRecordId,item.productId]))}">
                 <span>${escapeHTML(item.date)}</span>
-                <span class="staff-history-order-cell"><strong>${escapeHTML(item.orderId)}</strong><small>${escapeHTML(item.submittedBy)}</small></span>
+                <span class="staff-history-order-cell"><strong>${escapeHTML(displayRequestId(item.orderId))}</strong><small>${escapeHTML(item.submittedBy)}</small></span>
                 <span title="${escapeAttr(item.productName)}">
                     ${escapeHTML(item.productName)} <span class="staff-history-product-id">(${escapeHTML(item.productId)})</span>
                 </span>
@@ -6058,7 +6069,7 @@ function renderOrderHistory() {
                     ${visibleItems.map(item => `
                         <tr data-render-key="${escapeHTML(JSON.stringify([item.id || item.orderRecordId,item.productId,item.status]))}">
                             <td>${escapeHTML(formatDateTime12h(item.completedAtValue || item.completedAt))}</td>
-                            <td>${escapeHTML(item.orderId)}</td>
+                            <td>${escapeHTML(displayRequestId(item.orderId))}</td>
                             <td>${escapeHTML(submitterLabel(item))}</td>
                             <td>${escapeHTML(item.approvedByName || "—")}</td>
                             <td>${escapeHTML(item.productId)}</td>
@@ -6292,7 +6303,7 @@ async function downloadOrderHistoryExcel() {
     const tableRows = historyItems.map(item => `
         <tr>
             <td>${escapeHTML(formatDateTime12h(item.completedAtValue || item.completedAt))}</td>
-            <td>${escapeHTML(item.orderId)}</td>
+            <td>${escapeHTML(displayRequestId(item.orderId))}</td>
             <td>${escapeHTML(submitterLabel(item))}</td>
             <td>${escapeHTML(item.approvedByName || "—")}</td>
             <td>${escapeHTML(item.productId)}</td>
@@ -7126,18 +7137,35 @@ function makeReportShopFields(order,product,qty,at){
     const missing=amount===null||!Number.isSafeInteger(amount);
     return {reportShopDate:reportDayKey(at),reportShopUnitPricePaise:price,reportShopAmountPaise:missing?0:amount,reportShopMissing:missing?1:0};
 }
+function reportItemRows(rows){
+    const groups=new Map(),seen=new Set();
+    for(const e of rows){
+        const isReturn=e.reportSaleSource==="Customer Return";
+        if(e.reportSaleLocation!=="GODOWN" || !["Billings","Customer Order","Customer Return"].includes(e.reportSaleSource) || e.status!=="Completed" || e.movement!==(isReturn?"Stock IN":"Stock OUT"))continue;
+        const eventKey=String(e.docId||e.id||"");
+        if(eventKey&&seen.has(eventKey))continue;
+        if(eventKey)seen.add(eventKey);
+        const id=displayRequestId(e.orderId)||"—",key=JSON.stringify([e.reportSaleDate,e.orderRecordId||id,id]);
+        const at=Number(e.completedAtValue||0),qty=Number(e.qty);
+        if(!groups.has(key))groups.set(key,{id,at,items:[]});
+        const group=groups.get(key);group.at=Math.min(group.at,at);
+        group.items.push({day:e.reportSaleDate,id,customer:e.reportSaleSource==="Billings"?(e.customer||"—"):isReturn?"GODOWN (Return)":"GODOWN",code:String(e.productId??"—"),qty:Number.isFinite(qty)?qty:"—",isReturn,paise:Number(e.reportSaleAmountPaise)||0,missing:Number(e.reportSaleMissing)||0,at});
+    }
+    return [...groups.values()].sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id)).flatMap(g=>g.items.sort((a,b)=>a.at-b.at||a.code.localeCompare(b.code,undefined,{numeric:true})));
+}
+function reportLineAmount(row){return row.missing?"Price missing":reportMoney(row.paise);}
 function reportGroupOrders(rows){
     const groups=new Map();
     for(const e of rows){
         const isReturn=e.reportSaleSource==="Customer Return";
         if(e.reportSaleLocation!=="GODOWN" || !["Billings","Customer Order","Customer Return"].includes(e.reportSaleSource) || e.status!=="Completed" || e.movement!==(isReturn?"Stock IN":"Stock OUT"))continue;
-        const key=JSON.stringify([e.reportSaleDate,e.orderRecordId||e.orderId,e.orderId||""]);
-        if(!groups.has(key))groups.set(key,{day:e.reportSaleDate,id:e.orderId||"—",source:e.reportSaleSource,customer:e.reportSaleSource==="Billings"?(e.customer||"—"):isReturn?"GODOWN (Return)":"GODOWN",isReturn,items:0,paise:0,missing:0,at:0});
+        const id=displayRequestId(e.orderId)||"—",key=JSON.stringify([e.reportSaleDate,e.orderRecordId||id,id]);
+        if(!groups.has(key))groups.set(key,{day:e.reportSaleDate,id,source:e.reportSaleSource,customer:e.reportSaleSource==="Billings"?(e.customer||"—"):isReturn?"GODOWN (Return)":"GODOWN",isReturn,items:0,paise:0,missing:0,at:0});
         const row=groups.get(key);
         row.items++;
         row.paise+=Number(e.reportSaleAmountPaise)||0;
         row.missing+=Number(e.reportSaleMissing)||0;
-        if(Number(e.completedAtValue||0)>=row.at){row.at=Number(e.completedAtValue||0);row.id=e.orderId||row.id;}
+        if(Number(e.completedAtValue||0)>=row.at){row.at=Number(e.completedAtValue||0);row.id=id||row.id;}
     }
     return [...groups.values()].sort((a,b)=>a.day.localeCompare(b.day)||a.at-b.at||a.id.localeCompare(b.id));
 }
@@ -7181,6 +7209,24 @@ function initializeReportFilters(){
     year.innerHTML=Array.from({length:yr-2024+2},(_,i)=>yr+1-i).map(y=>`<option value="${y}">${y}</option>`).join("");
     month.value=now.slice(5,7);year.value=String(yr);
 }
+function changeReportFilter(changed){
+    initializeReportFilters();
+    const day=document.getElementById("reportDay"),month=document.getElementById("reportMonth"),year=document.getElementById("reportYear");
+    if(changed==="day"){
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(day.value))return;
+        const selectedYear=day.value.slice(0,4);
+        if(!Array.from(year.options).some(option=>option.value===selectedYear)){
+            const option=document.createElement("option");option.value=selectedYear;option.textContent=selectedYear;year.appendChild(option);
+        }
+        year.value=selectedYear;month.value=day.value.slice(5,7);
+    }else{
+        if(!/^\d{4}$/.test(year.value)||!/^\d{2}$/.test(month.value))return;
+        const oldDay=Number(day.value.slice(8,10))||1;
+        const maxDay=new Date(Date.UTC(Number(year.value),Number(month.value),0)).getUTCDate();
+        day.value=year.value+"-"+month.value+"-"+String(Math.min(oldDay,maxDay)).padStart(2,"0");
+    }
+    return loadSalesReport();
+}
 function reportCached(key,fetcher,force){
     const now=Date.now(),cached=reportCache.get(key);
     if(!force&&cached&&now-cached.time<120000)return cached.promise;
@@ -7223,10 +7269,10 @@ async function loadSalesReport(force=false){
             document.getElementById("reportStockDetail").textContent=stock.missing?stock.missing+" stocked product(s) have no price.":"Current stock × saved price";
         }),
         update("Daily sales",dailyPromise,dayRows=>{
-            const daily=reportGroupOrders(dayRows),dt=reportTotals(daily);
+            const daily=reportItemRows(dayRows),dt=reportTotals(daily);
             displayAmount("reportDailyValue",dt,"Daily sales");
             setReportAmount("reportDailyTotal",dt.paise,dt.missing);
-            document.getElementById("reportDailyRows").innerHTML=daily.map(r=>`<tr${r.isReturn?' class="report-return-row"':""}><td>${escapeHTML(r.id)}</td><td>${escapeHTML(r.customer)}</td><td>${r.items}</td><td>${escapeHTML(r.missing===r.items?"Price missing":reportAmountLabel(r.paise,r.missing))}</td></tr>`).join("")||'<tr><td colspan="4">No recorded GODOWN sales or returns for this day.</td></tr>';
+            document.getElementById("reportDailyRows").innerHTML=daily.map(r=>`<tr${r.isReturn?' class="report-return-row"':""}><td>${escapeHTML(r.id)}</td><td>${escapeHTML(r.customer)}</td><td>${escapeHTML(r.code)}</td><td>${escapeHTML(String(r.qty))}</td><td>${escapeHTML(reportLineAmount(r))}</td></tr>`).join("")||'<tr><td colspan="5">No recorded GODOWN sales or returns for this day.</td></tr>';
             // Prepare files independently of the monthly/yearly database queries.
             return prepareSalesReportFiles({day,daily,dt},valid);
         }),
@@ -7244,7 +7290,7 @@ async function loadSalesReport(force=false){
         update("Yearly shop value",reportCached("shopyear:"+year,()=>window.firebaseData.getShopValueReport(year+"-01-01",(Number(year)+1)+"-01-01"),force),data=>displayAmount("reportYearlyShopValue",data,"Yearly shop value"))
     ]);
     if(valid()){
-        if(!document.getElementById("reportDailyRows").innerHTML)document.getElementById("reportDailyRows").innerHTML='<tr><td colspan="4">Daily sales could not load. Press Refresh.</td></tr>';
+        if(!document.getElementById("reportDailyRows").innerHTML)document.getElementById("reportDailyRows").innerHTML='<tr><td colspan="5">Daily sales could not load. Press Refresh.</td></tr>';
         if(!document.getElementById("reportMonthlyRows").innerHTML)document.getElementById("reportMonthlyRows").innerHTML='<tr><td colspan="5">Monthly sales could not load. Press Refresh.</td></tr>';
         document.getElementById("reportStatus").textContent=(problems.length?"Some report sections could not load: "+problems.join(" · ")+". Press Refresh. ":"Loaded "+new Date().toLocaleTimeString("en-IN")+". ")+(missingAmounts.length?"Partial totals (missing prices): "+missingAmounts.join(", ")+". ":"")+(fallbacks.length?"Calculated "+fallbacks.join(", ")+" from recorded movements (additional reads). ":"")+"Refresh to check for new sales, returns and shop transfers.";
     }
@@ -7264,9 +7310,9 @@ function salesReportWrap(ctx,text,max){
 function renderSalesReportCanvas(data,rows,page,count){
     const canvas=document.createElement("canvas");canvas.width=1440;canvas.height=100;
     let c=canvas.getContext("2d");c.font="25px Arial";
-    const widths=[440,500,130,270],total=widths.reduce((a,b)=>a+b,0);
+    const widths=[350,420,170,130,270],total=widths.reduce((a,b)=>a+b,0);
     const records=rows.map(r=>{
-        const values=[r.id,r.customer,String(r.items),r.missing===r.items?"Price missing":reportAmountLabel(r.paise,r.missing)];
+        const values=[r.id,r.customer,r.code,String(r.qty),reportLineAmount(r)];
         const lines=values.map((v,i)=>salesReportWrap(c,v,widths[i]-28));
         return {lines,h:Math.max(...lines.map(l=>l.length))*32+22,isReturn:r.isReturn};
     });
@@ -7281,14 +7327,14 @@ function renderSalesReportCanvas(data,rows,page,count){
     const draw=(lines,h,fill,bold,red=false)=>{
         let x=50;c.fillStyle=fill;c.fillRect(x,y,total,h);c.strokeStyle="#b6c4d7";c.lineWidth=1;
         c.font=(bold||red?"bold ":"")+"25px Arial";c.fillStyle=red?"#b91c1c":"#172554";
-        lines.forEach((ls,i)=>{c.strokeRect(x,y,widths[i],h);c.textAlign=i===3?"right":i===2?"center":"left";
-            ls.forEach((l,j)=>c.fillText(l,i===3?x+widths[i]-14:i===2?x+widths[i]/2:x+14,y+35+j*32));x+=widths[i];});
+        lines.forEach((ls,i)=>{c.strokeRect(x,y,widths[i],h);c.textAlign=i===4?"right":i===2||i===3?"center":"left";
+            ls.forEach((l,j)=>c.fillText(l,i===4?x+widths[i]-14:i===2||i===3?x+widths[i]/2:x+14,y+35+j*32));x+=widths[i];});
         c.textAlign="left";y+=h;
     };
-    draw([["Order ID"],["Customer / Order From"],["Items"],["Amount (₹)"]],58,"#dbe5f2",true);
+    draw([["Order ID"],["Customer / Order From"],["Item Code"],["QTY"],["Amount (₹)"]],58,"#dbe5f2",true);
     records.forEach((r,i)=>draw(r.lines,r.h,r.isReturn?"#fff1f1":i%2?"#f1f5f9":"#fff",false,r.isReturn));
     c.fillStyle="#dbe5f2";c.fillRect(50,y,total,64);c.fillStyle="#172554";c.font="bold 27px Arial";
-    c.fillText("Daily net total · "+data.daily.length+" entries",66,y+42);c.textAlign="right";if(data.dt.paise<0)c.fillStyle="#b91c1c";c.fillText(reportAmountLabel(data.dt.paise,data.dt.missing),50+total-14,y+42);c.textAlign="left";c.fillStyle="#172554";
+    c.fillText("Daily net total · "+data.daily.length+" item lines",66,y+42);c.textAlign="right";if(data.dt.paise<0)c.fillStyle="#b91c1c";c.fillText(reportAmountLabel(data.dt.paise,data.dt.missing),50+total-14,y+42);c.textAlign="left";c.fillStyle="#172554";
     c.font="21px Arial";c.fillText("Net recorded selling value; payment receipts are not tracked.",50,y+96);return canvas;
 }
 async function prepareSalesReportFiles(data,valid){
