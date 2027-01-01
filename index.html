@@ -7158,6 +7158,8 @@ async function memoFileAction(action,format){
 // Dates use Asia/Kolkata even if the device timezone differs.
 const REPORT_MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 const reportCache = new Map();
+const REPORT_INDEX_CONSOLE="https://console.firebase.google.com/project/my-stock-dae45/firestore/indexes";
+const REPORT_CACHE_MS=120000, REPORT_HISTORICAL_CACHE_MS=300000;
 let reportLoadToken=0, reportFiles=null, reportDownloadUrls=[];
 function canAccessReport(){return role==="admin" && Boolean(signedInIdentity.uid);}
 function reportDayKey(timestamp=Date.now()){
@@ -7296,13 +7298,28 @@ function changeReportFilter(changed){
     return loadSalesReport();
 }
 function reportCached(key,fetcher,force){
-    const now=Date.now(),cached=reportCache.get(key);
-    if(!force&&cached&&now-cached.time<120000)return cached.promise;
-    const promise=Promise.resolve().then(fetcher);
-    reportCache.set(key,{time:now,promise});
-    promise.catch(()=>{if(reportCache.get(key)?.promise===promise)reportCache.delete(key);});
-    while(reportCache.size>14)reportCache.delete(reportCache.keys().next().value);
-    return promise;
+    const now=Date.now(),cached=reportCache.get(key),today=reportDayKey(now);
+    const [kind,period]=key.split(":");
+    const historical=(kind==="year"||kind==="shopyear")?period<today.slice(0,4):
+        (kind==="month"||kind==="shopmonth")?period.slice(0,7)<today.slice(0,7):
+        kind==="day"?period<today:false;
+    const ttl=historical?REPORT_HISTORICAL_CACHE_MS:REPORT_CACHE_MS;
+    // Repeated clicks and concurrent date-filter changes share an in-flight request.
+    if(cached&&(cached.pending||(!force&&now-cached.time<ttl)))return cached.promise;
+    const entry={time:now,pending:true,promise:null};
+    entry.promise=Promise.resolve().then(fetcher).then(data=>{
+        entry.pending=false;entry.time=Date.now();return data;
+    },error=>{
+        if(reportCache.get(key)===entry)reportCache.delete(key);
+        throw error;
+    });
+    reportCache.set(key,entry);
+    while(reportCache.size>20){
+        const removable=[...reportCache.entries()].find(([k,v])=>!v.pending&&k!==key);
+        if(!removable)break;
+        reportCache.delete(removable[0]);
+    }
+    return entry.promise;
 }
 function reportDateLabel(day){return day.slice(8,10)+"/"+day.slice(5,7)+"/"+day.slice(0,4);}
 function clearReportFileLinks(){reportDownloadUrls.forEach(url=>URL.revokeObjectURL(url));reportDownloadUrls=[];const s=document.getElementById("reportFileStatus");if(s)s.textContent="";}
@@ -7320,16 +7337,20 @@ async function loadSalesReport(force=false){
     const start=year+"-"+month+"-01",end=month==="12"?(Number(year)+1)+"-01-01":year+"-"+String(Number(month)+1).padStart(2,"0")+"-01";
     const monthPromise=reportCached("month:"+start,()=>window.firebaseData.getSalesReportRows(start,end),force);
     const dailyPromise=day>=start&&day<end?monthPromise.then(rows=>rows.filter(r=>r.reportSaleDate===day)):reportCached("day:"+day,()=>window.firebaseData.getSalesReportRows(day,nextReportDay(day)),force);
-    const problems=[],missingAmounts=[],fallbacks=[];
+    const problems=[],missingAmounts=[],fallbacks=[],indexLinks=new Map();
+    const noteReportIndex=(data)=>{
+        if(data?.reportIndexField)indexLinks.set(data.reportIndexField,data.reportIndexUrl||REPORT_INDEX_CONSOLE);
+    };
     const describe=(error)=>String(error?.code||error?.message||"unknown error").replace(/^firestore\//,"");
     const update=async(label,promise,render)=>{
         try{const data=await promise;if(valid())await render(data);}
-        catch(error){if(valid()){problems.push(label+": "+describe(error));console.error("Report "+label,error);}}
+        catch(error){if(valid()){noteReportIndex(error);problems.push(label+": "+(error?.code==="report-index-required"?"index required (read limit protected)":describe(error)));console.error("Report "+label,error);}}
     };
     const displayAmount=(id,data,label)=>{
         setReportAmount(id,data.paise,data.missing);
         if(data.missing)missingAmounts.push(label);
         if(data.fallback)fallbacks.push(label);
+        noteReportIndex(data);
     };
     await Promise.all([
         update("Stock value",reportCached("stock",()=>window.firebaseData.getAllProductStocks().then(reportStockTotals),force),stock=>{
@@ -7360,7 +7381,19 @@ async function loadSalesReport(force=false){
     if(valid()){
         if(!document.getElementById("reportDailyRows").innerHTML)document.getElementById("reportDailyRows").innerHTML='<tr><td colspan="6">Daily sales could not load. Press Refresh.</td></tr>';
         if(!document.getElementById("reportMonthlyRows").innerHTML)document.getElementById("reportMonthlyRows").innerHTML='<tr><td colspan="5">Monthly sales could not load. Press Refresh.</td></tr>';
-        document.getElementById("reportStatus").textContent=(problems.length?"Some report sections could not load: "+problems.join(" · ")+". Press Refresh. ":"Loaded "+new Date().toLocaleTimeString("en-IN")+". ")+(missingAmounts.length?"Partial totals (missing prices): "+missingAmounts.join(", ")+". ":"")+(fallbacks.length?"Calculated "+fallbacks.join(", ")+" from recorded movements (additional reads). ":"")+"Refresh to check for new sales, returns and shop transfers.";
+        const status=document.getElementById("reportStatus");
+        status.textContent=(problems.length?"Some report sections could not load: "+problems.join(" · ")+". ":"Report ready. ")+(missingAmounts.length?"Partial totals (missing prices): "+missingAmounts.join(", ")+". ":"")+(fallbacks.length?"Calculated "+fallbacks.join(", ")+" with a limited fallback. ":"")+"Refresh to check for new sales, returns and shop transfers.";
+        if(indexLinks.size){
+            status.appendChild(document.createTextNode(" Set up the missing Firebase indexes to keep report reads low: "));
+            let separator="";
+            for(const [field,url] of indexLinks){
+                if(separator)status.appendChild(document.createTextNode(separator));
+                const link=document.createElement("a");link.href=url;link.target="_blank";link.rel="noopener noreferrer";
+                link.textContent=field==="reportSaleDate"?"Sales index":"Shop value index";
+                status.appendChild(link);separator=" · ";
+            }
+            status.appendChild(document.createTextNode(". Once enabled, press Refresh."));
+        }
     }
 
 }
@@ -7580,7 +7613,7 @@ async function executeBetaReset(){
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js";
 import { initializeAuth, browserLocalPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js";
 import {
-  getFirestore, collection, doc, getDoc, getDocs, onSnapshot, runTransaction, setDoc, writeBatch, serverTimestamp,
+  getFirestore, collection, doc, getDoc, getDocs, getDocsFromServer, onSnapshot, runTransaction, setDoc, writeBatch, serverTimestamp,
   query, where, documentId, getAggregateFromServer, count, sum, orderBy, startAfter, limit
 } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
 
@@ -7699,6 +7732,19 @@ window.firebaseSignOut = async () => {
   if (auth.currentUser) clearSavedActivity(auth.currentUser.uid);
   return signOut(auth);
 };
+const REPORT_FALLBACK_MAX_ROWS=500;
+function getSafeReportIndexUrl(error){
+  const raw=String(error?.message||"").match(/https:\/\/console\.firebase\.google\.com\/[^\s]+/);
+  if(raw){
+    try{
+      const url=new URL(raw[0]);
+      if(url.origin==="https://console.firebase.google.com"&&
+         url.pathname==="/project/"+firebaseConfig.projectId+"/firestore/indexes"&&
+         url.searchParams.has("create_composite"))return url.href;
+    }catch{}
+  }
+  return REPORT_INDEX_CONSOLE;
+}
 async function getReportRangeTotal(dateField,amountField,missingField,start,end){
   if(!canAccessReport()||auth.currentUser?.uid!==signedInIdentity.uid)throw new Error("Admin only");
   const q=query(collection(db,"stockMovementHistory"),where(dateField,">=",start),where(dateField,"<",end),orderBy(dateField));
@@ -7706,19 +7752,32 @@ async function getReportRangeTotal(dateField,amountField,missingField,start,end)
     const data=(await getAggregateFromServer(q,{paise:sum(amountField),missing:sum(missingField)})).data();
     return {paise:Number(data.paise)||0,missing:Number(data.missing)||0};
   }catch(error){
-    // Composite aggregation indexes are not always available on an existing
-    // Firebase project. Recover from a failed aggregate with the ordinary
-    // single-date-field query instead of making the entire Report blank.
-    if(error.code==="permission-denied"||error.code==="resource-exhausted")throw error;
-    console.warn("Report aggregation fallback:",dateField,error.code||error.message);
-    const snapshot=await getDocs(q);
+    // Only a missing/building index warrants a document fallback. Never scan
+    // an entire year after permission, quota, network or aggregation errors.
+    if(String(error.code||"").replace(/^firestore\//,"")!=="failed-precondition")throw error;
+    const indexInfo={reportIndexField:dateField,reportIndexUrl:getSafeReportIndexUrl(error)};
+    const protectedError=()=>Object.assign(new Error("Enable the Firebase report index before loading this total."),indexInfo,{code:"report-index-required"});
+    // Count at most 501 index entries (normally one billed read). Fetch full
+    // documents only for a small result; enforce the same cap against races.
+    const bounded=query(q,limit(REPORT_FALLBACK_MAX_ROWS+1));
+    let size;
+    try{
+      size=Number((await getAggregateFromServer(bounded,{entries:count()})).data().entries);
+    }catch(countError){
+      if(String(countError.code||"").replace(/^firestore\//,"")==="failed-precondition")throw protectedError();
+      throw countError;
+    }
+    if(!Number.isSafeInteger(size)||size<0||size>REPORT_FALLBACK_MAX_ROWS)throw protectedError();
+    if(!canAccessReport()||auth.currentUser?.uid!==signedInIdentity.uid)throw new Error("Admin only");
+    const snapshot=await getDocsFromServer(bounded);
+    if(snapshot.docs.length>REPORT_FALLBACK_MAX_ROWS)throw protectedError();
     const total=snapshot.docs.reduce((out,d)=>{
       const row=d.data(),amount=row[amountField],missing=row[missingField];
       if(Number.isFinite(amount))out.paise+=amount;
       out.missing+=Number.isFinite(missing)?missing:1;
       return out;
     },{paise:0,missing:0});
-    return {...total,fallback:true};
+    return {...total,fallback:true,...indexInfo};
   }
 }
 window.firebaseData = {
