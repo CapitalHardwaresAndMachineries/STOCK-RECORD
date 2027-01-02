@@ -7436,14 +7436,13 @@ function renderSalesReportCanvas(data,rows,page,count){
         groups.push({start:i,end:j,payment,mode,isReturn:first.isReturn});
         i=j;
     }
-    const height=250+records.reduce((s,r)=>s+r.h,0)+140;
+    const headerY=130, height=headerY+58+records.reduce((s,r)=>s+r.h,0)+128;
     canvas.height=height;c=canvas.getContext("2d");
     c.fillStyle="#fff";c.fillRect(0,0,canvas.width,height);
-    c.fillStyle="#172554";c.font="bold 34px Arial";c.fillText("CAPITAL HARDWARES & MACHINERIES",50,62);
-    c.font="bold 29px Arial";c.fillText("Daily Customer Orders · "+reportDateLabel(data.day),50,112);
-    c.font="24px Arial";c.fillText("GODOWN sales and returns · completed Stock OUT / IN",50,150);
-    c.fillText("Page "+page+" of "+count,50,184);
-    let y=204;
+    c.fillStyle="#172554";c.textAlign="center";c.font="bold 34px Arial";c.fillText("CAPITAL HARDWARES & MACHINERIES",canvas.width/2,55,canvas.width-100);
+    c.font="bold 29px Arial";c.fillText("Daily Customer Orders · "+reportDateLabel(data.day),canvas.width/2,99,canvas.width-100);
+    c.textAlign="left";
+    let y=headerY;
     const draw=(lines,h,fill,bold,red=false)=>{
         let x=50;c.fillStyle=fill;c.fillRect(x,y,lines.length===6?total:base,h);c.strokeStyle="#b6c4d7";c.lineWidth=1;
         c.font=(bold||red?"bold ":"")+"25px Arial";c.fillStyle=red?"#b91c1c":"#172554";
@@ -7464,9 +7463,19 @@ function renderSalesReportCanvas(data,rows,page,count){
         c.font="bold 25px Arial";group.payment.forEach(t=>{c.fillText(t,x+widths[5]/2,lineY);lineY+=30;});
         c.font="23px Arial";group.mode.forEach(t=>{c.fillText(t,x+widths[5]/2,lineY);lineY+=30;});c.textAlign="left";
     }
-    c.fillStyle="#dbe5f2";c.fillRect(50,y,total,64);c.fillStyle="#172554";c.font="bold 27px Arial";
-    c.fillText("Daily net total · "+data.daily.length+" item lines",66,y+42);c.textAlign="right";if(data.dt.paise<0)c.fillStyle="#b91c1c";c.fillText(reportAmountLabel(data.dt.paise,data.dt.missing),50+total-14,y+42);c.textAlign="left";c.fillStyle="#172554";
-    c.font="21px Arial";c.fillText("Payment mode is recorded; receipt of money is not verified.",50,y+96);return canvas;
+    c.fillStyle="#dbe5f2";c.fillRect(50,y,total,64);
+    const amountX=50+base-widths[4],paymentX=50+base;
+    c.strokeStyle="#b6c4d7";c.lineWidth=1;
+    c.strokeRect(50,y,base-widths[4],64);
+    c.strokeRect(amountX,y,widths[4],64);
+    c.strokeRect(paymentX,y,widths[5],64);
+    c.fillStyle="#172554";c.textAlign="center";c.font="bold 25px Arial";
+    c.fillText("Today Net Total -",amountX+widths[4]/2,y+42,widths[4]-20);
+    c.font="bold 27px Arial";if(data.dt.paise<0)c.fillStyle="#b91c1c";
+    c.fillText(reportAmountLabel(data.dt.paise,data.dt.missing),paymentX+widths[5]/2,y+42,widths[5]-20);
+    c.textAlign="left";c.fillStyle="#172554";c.font="21px Arial";
+    c.fillText("Payment is shown as per payment received from customer to Gpay/Cash ( Lalthanmawia Hmar )",50,y+96,total);
+    return canvas;
 }
 async function prepareSalesReportFiles(data,valid){
     const status=document.getElementById("reportFileStatus");
