@@ -1736,6 +1736,7 @@ td.management-current-stock { font-weight:400; }
 #stockApp main #report .report-metric small { display:block; padding:0 9px 7px; color:#6b4b14; }
 #stockApp main #report .report-metric small:empty { display:none; }
 #stockApp main #report #reportStatus { margin-bottom:10px; }
+#stockApp main #report #reportStatus:empty { display:none; }
 #stockApp main #report .report-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:8px; }
 #stockApp main #report .report-heading h3 { margin:0; }
 #stockApp main #report .report-actions { display:flex; gap:7px; flex-wrap:wrap; }
@@ -2378,8 +2379,6 @@ td.management-current-stock { font-weight:400; }
         <button id="staffHistoryPrevious" type="button" onclick="changeStaffHistoryPage(-1)" disabled>Previous</button>
         <span id="staffHistoryPageInfo" class="history-page-info" aria-live="polite">Recent history</span>
         <button id="staffHistoryNext" type="button" onclick="changeStaffHistoryPage(1)" disabled>Next</button>
-        <button id="staffHistoryRefresh" type="button" onclick="refreshStaffHistory()">Refresh</button>
-        <button id="staffHistoryFull" type="button" onclick="loadFullStaffHistory()">Full / legacy history</button>
     </div>
 
 </section>
@@ -2393,7 +2392,6 @@ td.management-current-stock { font-weight:400; }
         <label for="reportYear">Year</label><select id="reportYear" onchange="changeReportFilter('year')"></select>
         <button type="button" onclick="loadSalesReport(true)">Refresh</button>
     </div>
-    <div class="report-notice">Sales: GODOWN Customer Orders + Billings − Customer Returns. Value Sent to Shop: completed Shop Orders from all accounts. Completed Stock OUT / IN only.</div>
     <div class="report-summary">
         <div class="report-metric"><h3>Total Stock Value</h3><strong id="reportStockValue">—</strong><small id="reportStockDetail"></small></div>
         <div class="report-metric"><h3>Daily Sales</h3><strong id="reportDailyValue">—</strong></div>
@@ -2422,7 +2420,6 @@ td.management-current-stock { font-weight:400; }
     <div class="card"><h3>Monthly Sales</h3>
         <div class="table-wrap"><table class="report-table"><thead><tr><th>Date</th><th>Orders</th><th>Sales (₹)</th><th>Returns (₹)</th><th>Net Amount (₹)</th></tr></thead><tbody id="reportMonthlyRows"></tbody><tfoot><tr><th>Monthly Total</th><th id="reportMonthlyCount">—</th><th id="reportMonthlySalesTotal">—</th><th id="reportMonthlyReturnTotal" class="report-negative">—</th><th id="reportMonthlyTotal">—</th></tr></tfoot></table></div>
     </div>
-    <p class="small">Sales amounts are recorded selling values less GODOWN customer returns, not verified payment receipts. Online/Cash is the selected payment mode; older orders without a recorded mode are marked Not recorded. Returns use the saved product price at Stock IN. Reports include eligible transactions completed after this reporting update; older sales without stored price or location are not reconstructed. Missing prices are flagged, not counted as zero.</p>
 </section>
 
 </main>
@@ -2685,7 +2682,6 @@ let staffHistoryCursorStack = [null];
 let staffHistoryHasNext = false;
 let staffHistoryRequestToken = 0;
 let staffHistoryPageLoading = false;
-let staffHistoryFullMode = false;
 let staffHistoryLoadError = "";
 const STAFF_HISTORY_PAGE_SIZE = 50;
 let quantityChangeRequests = [];
@@ -5750,7 +5746,6 @@ function stopStaffHistoryPage() {
     staffHistoryPage = 1;
     staffHistoryCursorStack = [null];
     staffHistoryHasNext = false;
-    staffHistoryFullMode = false;
     staffOrderHistory = [];
 }
 async function ensureStaffHistoryPrepared() {
@@ -5797,19 +5792,16 @@ function updateStaffHistoryPaging() {
     const info = document.getElementById("staffHistoryPageInfo");
     if (!info) return;
     info.textContent = staffHistoryPageLoading ? "Loading history…" : staffHistoryLoadError ? staffHistoryLoadError :
-        staffHistoryFullMode ? "Full history snapshot (including legacy records)" : `Page ${staffHistoryPage} · ${staffOrderHistory.filter(order=>Array.isArray(order.items)).length} order record(s)`;
-    document.getElementById("staffHistoryPrevious").disabled = staffHistoryPageLoading || staffHistoryFullMode || staffHistoryPage <= 1;
-    document.getElementById("staffHistoryNext").disabled = staffHistoryPageLoading || staffHistoryFullMode || !staffHistoryHasNext;
-    document.getElementById("staffHistoryRefresh").disabled = staffHistoryPageLoading;
-    document.getElementById("staffHistoryFull").disabled = staffHistoryPageLoading || staffHistoryFullMode;
+        `Page ${staffHistoryPage} · ${staffOrderHistory.filter(order=>Array.isArray(order.items)).length} order record(s)`;
+    document.getElementById("staffHistoryPrevious").disabled = staffHistoryPageLoading || staffHistoryPage <= 1;
+    document.getElementById("staffHistoryNext").disabled = staffHistoryPageLoading || !staffHistoryHasNext;
 }
-async function loadStaffHistoryPage(page=1,full=false) {
+async function loadStaffHistoryPage(page=1) {
     if (!staffHistoryIsActive()) return;
     const token = ++staffHistoryRequestToken;
     if (staffHistoryUnsubscribe) staffHistoryUnsubscribe();
     staffHistoryUnsubscribe = null;
     staffHistoryPage = page;
-    staffHistoryFullMode = full;
     staffHistoryReady = false;
     staffHistoryPageLoading = true;
     staffHistoryLoadError = "";
@@ -5822,7 +5814,7 @@ async function loadStaffHistoryPage(page=1,full=false) {
         if (!isCurrent()) return;
         console.error("Could not load staff history:",error);
         staffHistoryPageLoading = false;
-        staffHistoryLoadError = "Could not load history. Try Refresh or Full history.";
+        staffHistoryLoadError = "Could not load history. Reload the app to try again.";
         staffHistoryReady = false;
         if (staffHistoryUnsubscribe) staffHistoryUnsubscribe();
         staffHistoryUnsubscribe = null;
@@ -5833,7 +5825,7 @@ async function loadStaffHistoryPage(page=1,full=false) {
         if (!isCurrent()) return;
         staffOrderHistory = result.rows;
         staffHistoryHasNext = Boolean(result.hasNext);
-        if (!full) staffHistoryCursorStack[page] = result.cursor;
+        staffHistoryCursorStack[page] = result.cursor;
         staffHistoryReady = true;
         staffHistoryPageLoading = false;
         staffHistoryLoadError = "";
@@ -5843,18 +5835,13 @@ async function loadStaffHistoryPage(page=1,full=false) {
     try {
         await ensureStaffHistoryPrepared();
         if (!isCurrent()) return;
-        if (full) {
-            // Explicit recovery view includes old records without a createdAtValue field.
-            accept({rows:await window.firebaseData.getStaffHistory(),hasNext:false});
-        } else {
-            staffHistoryUnsubscribe = window.firebaseData.listenStaffHistoryPage(
-                staffHistoryCursorStack[page-1] || null, STAFF_HISTORY_PAGE_SIZE, accept, failed
-            );
-        }
+        staffHistoryUnsubscribe = window.firebaseData.listenStaffHistoryPage(
+            staffHistoryCursorStack[page-1] || null, STAFF_HISTORY_PAGE_SIZE, accept, failed
+        );
     } catch (error) { failed(error); }
 }
 function changeStaffHistoryPage(direction) {
-    if (staffHistoryPageLoading || staffHistoryFullMode) return;
+    if (staffHistoryPageLoading) return;
     const next = staffHistoryPage + direction;
     if (next<1 || (direction>0 && !staffHistoryHasNext)) return;
     loadStaffHistoryPage(next);
@@ -5863,7 +5850,6 @@ function refreshStaffHistory() {
     staffHistoryCursorStack = [null];
     loadStaffHistoryPage(1);
 }
-function loadFullStaffHistory() { loadStaffHistoryPage(1,true); }
 
 function renderStaffOrderHistory() {
     if (!staffHistoryIsActive()) return;
@@ -5879,7 +5865,7 @@ function renderStaffOrderHistory() {
     });
     // Active pending or approved items remain visible until they are completed
     // or denied. Cleared terminal items cannot reappear from Order Management.
-    if (staffHistoryPage === 1 || staffHistoryFullMode) orders.filter(isStaffOrder).forEach(order => {
+    if (staffHistoryPage === 1) orders.filter(isStaffOrder).forEach(order => {
         const key = order?.recordId || order?.docId || order?.id;
         if (!key) return;
         const activeItems = (order.items || []).filter(item => !["completed", "denied"].includes(String(item.status || "").toLowerCase()));
@@ -7169,8 +7155,16 @@ function reportDayKey(timestamp=Date.now()){
 function nextReportDay(key){const d=new Date(key+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+1);return d.toISOString().slice(0,10);}
 function reportMoney(paise){return (paise<0?"-":"")+"₹"+(Math.abs(paise)/100).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});}
 function reportAmountLabel(paise,missing){return reportMoney(paise)+(missing?" (partial)":"");}
-function setReportAmount(id,paise,missing){
-    const el=document.getElementById(id);el.textContent=reportAmountLabel(paise,missing);el.classList.toggle("report-negative",paise<0);
+function setReportAmount(id,paise,missing,summary=false){
+    const el=document.getElementById(id);
+    el.textContent=summary?reportMoney(paise):reportAmountLabel(paise,missing);
+    el.classList.toggle("report-negative",paise<0);
+    if(summary&&missing){
+        el.title="Incomplete total: "+missing+(id==="reportStockValue"?" stocked product(s) have no saved price.":" recorded item movement(s) have no price snapshot.");
+        el.setAttribute("aria-label",el.textContent+". "+el.title);
+    }else{
+        el.removeAttribute("title");el.removeAttribute("aria-label");
+    }
 }
 function reportPricePaise(raw){
     if(raw===null || raw===undefined || String(raw).trim()==="")return null;
@@ -7264,7 +7258,7 @@ function reportStockTotals(rows){
 function invalidateSalesReport(){reportCache.clear();}
 function resetSalesReport(){
     ++reportLoadToken; invalidateSalesReport(); reportFiles=null; clearReportFileLinks();
-    ["reportStockValue","reportDailyValue","reportMonthlyValue","reportYearlyValue","reportMonthlyShopValue","reportYearlyShopValue","reportDailyTotal","reportMonthlyTotal","reportMonthlyCount","reportMonthlySalesTotal","reportMonthlyReturnTotal"].forEach(id=>{const el=document.getElementById(id);if(el){el.textContent="—";if(id!=="reportMonthlyReturnTotal")el.classList.remove("report-negative");}});
+    ["reportStockValue","reportDailyValue","reportMonthlyValue","reportYearlyValue","reportMonthlyShopValue","reportYearlyShopValue","reportDailyTotal","reportMonthlyTotal","reportMonthlyCount","reportMonthlySalesTotal","reportMonthlyReturnTotal"].forEach(id=>{const el=document.getElementById(id);if(el){el.textContent="—";el.removeAttribute("title");el.removeAttribute("aria-label");if(id!=="reportMonthlyReturnTotal")el.classList.remove("report-negative");}});
     ["reportDailyRows","reportMonthlyRows","reportStatus","reportStockDetail","reportFileStatus"].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent="";});
     document.querySelectorAll("[data-report-export]").forEach(b=>b.disabled=true);
     document.querySelectorAll("#report details").forEach(d=>d.open=false);
@@ -7331,13 +7325,13 @@ async function loadSalesReport(force=false){
     const token=++reportLoadToken,uid=signedInIdentity.uid,valid=()=>token===reportLoadToken&&canAccessReport()&&signedInIdentity.uid===uid&&document.getElementById("report")?.classList.contains("active");
     reportFiles=null;clearReportFileLinks();
     document.querySelectorAll("[data-report-export]").forEach(b=>b.disabled=true);
-    for(const id of ["reportStockValue","reportDailyValue","reportMonthlyValue","reportYearlyValue","reportMonthlyShopValue","reportYearlyShopValue","reportDailyTotal","reportMonthlyTotal","reportMonthlyCount","reportMonthlySalesTotal","reportMonthlyReturnTotal"]){const el=document.getElementById(id);el.textContent="—";if(id!=="reportMonthlyReturnTotal")el.classList.remove("report-negative");}
+    for(const id of ["reportStockValue","reportDailyValue","reportMonthlyValue","reportYearlyValue","reportMonthlyShopValue","reportYearlyShopValue","reportDailyTotal","reportMonthlyTotal","reportMonthlyCount","reportMonthlySalesTotal","reportMonthlyReturnTotal"]){const el=document.getElementById(id);el.textContent="—";el.removeAttribute("title");el.removeAttribute("aria-label");if(id!=="reportMonthlyReturnTotal")el.classList.remove("report-negative");}
     document.getElementById("reportDailyRows").textContent="";document.getElementById("reportMonthlyRows").textContent="";document.getElementById("reportStockDetail").textContent="";
     document.getElementById("reportStatus").textContent="Loading report…";
     const start=year+"-"+month+"-01",end=month==="12"?(Number(year)+1)+"-01-01":year+"-"+String(Number(month)+1).padStart(2,"0")+"-01";
     const monthPromise=reportCached("month:"+start,()=>window.firebaseData.getSalesReportRows(start,end),force);
     const dailyPromise=day>=start&&day<end?monthPromise.then(rows=>rows.filter(r=>r.reportSaleDate===day)):reportCached("day:"+day,()=>window.firebaseData.getSalesReportRows(day,nextReportDay(day)),force);
-    const problems=[],missingAmounts=[],fallbacks=[],indexLinks=new Map();
+    const problems=[],fallbacks=[],indexLinks=new Map();
     const noteReportIndex=(data)=>{
         if(data?.reportIndexField)indexLinks.set(data.reportIndexField,data.reportIndexUrl||REPORT_INDEX_CONSOLE);
     };
@@ -7347,8 +7341,7 @@ async function loadSalesReport(force=false){
         catch(error){if(valid()){noteReportIndex(error);problems.push(label+": "+(error?.code==="report-index-required"?"index required (read limit protected)":describe(error)));console.error("Report "+label,error);}}
     };
     const displayAmount=(id,data,label)=>{
-        setReportAmount(id,data.paise,data.missing);
-        if(data.missing)missingAmounts.push(label);
+        setReportAmount(id,data.paise,data.missing,true);
         if(data.fallback)fallbacks.push(label);
         noteReportIndex(data);
     };
@@ -7382,7 +7375,7 @@ async function loadSalesReport(force=false){
         if(!document.getElementById("reportDailyRows").innerHTML)document.getElementById("reportDailyRows").innerHTML='<tr><td colspan="6">Daily sales could not load. Press Refresh.</td></tr>';
         if(!document.getElementById("reportMonthlyRows").innerHTML)document.getElementById("reportMonthlyRows").innerHTML='<tr><td colspan="5">Monthly sales could not load. Press Refresh.</td></tr>';
         const status=document.getElementById("reportStatus");
-        status.textContent=(problems.length?"Some report sections could not load: "+problems.join(" · ")+". ":"Report ready. ")+(missingAmounts.length?"Partial totals (missing prices): "+missingAmounts.join(", ")+". ":"")+(fallbacks.length?"Calculated "+fallbacks.join(", ")+" with a limited fallback. ":"")+"Refresh to check for new sales, returns and shop transfers.";
+        status.textContent=(problems.length?"Some report sections could not load: "+problems.join(" · ")+". Press Refresh. ":"")+(fallbacks.length?"Calculated "+fallbacks.join(", ")+" with a limited fallback. ":"");
         if(indexLinks.size){
             status.appendChild(document.createTextNode(" Set up the missing Firebase indexes to keep report reads low: "));
             let separator="";
